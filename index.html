@@ -1,0 +1,2826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>PurrLog — Cat Care Tracker</title>
+
+  <!-- iOS Safari PWA Meta Tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="PurrLog" />
+  <meta name="theme-color" content="#C2593F" />
+  <meta name="description" content="Private, mobile-first cat care tracker for daily toileting, food, water, vaccinations, vet visits, weight, and reminders." />
+
+  <!-- Dynamic Manifest & Apple Touch Icon slots -->
+  <link id="pwa-manifest" rel="manifest" />
+  <link id="apple-touch-icon" rel="apple-touch-icon" />
+
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          },
+          colors: {
+            cream: {
+              50: '#FDFBF7',
+              100: '#F7F3EB',
+              200: '#EDE5D8',
+              300: '#DFD2BE',
+            },
+            terracotta: {
+              50: '#FDF4F1',
+              100: '#FAE5DF',
+              200: '#F4C7BA',
+              500: '#D96B4F',
+              600: '#C2593F',
+              700: '#A1452E',
+              800: '#823724',
+              900: '#692E20',
+            },
+            slateink: {
+              700: '#334155',
+              800: '#1E293B',
+              900: '#0F172A',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      --sat: env(safe-area-inset-top, 0px);
+      --sab: env(safe-area-inset-bottom, 0px);
+    }
+
+    html, body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #F7F3EB;
+      color: #1E293B;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+
+    .safe-top {
+      padding-top: max(12px, var(--sat));
+    }
+
+    .safe-bottom-nav {
+      padding-bottom: max(10px, var(--sab));
+    }
+
+    .main-scroll-area {
+      padding-bottom: calc(100px + var(--sab));
+    }
+
+    .tap-card {
+      transition: transform 0.12s ease, background-color 0.15s ease;
+    }
+    .tap-card:active {
+      transform: scale(0.98);
+    }
+
+    /* Prevent iOS auto-zoom on inputs */
+    input, select, textarea {
+      font-size: 16px !important;
+    }
+
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-terracotta-200">
+
+  <!-- SUBTLE ERROR BOUNDARY BANNER (ONLY SHOWN IF AN UNEXPECTED ERROR OCCURS) -->
+  <div id="error-banner" class="hidden bg-rose-50 border-b border-rose-300 px-4 py-2.5 text-rose-950 text-xs">
+    <div class="max-w-lg mx-auto flex items-center justify-between gap-2">
+      <div class="min-w-0">
+        <span class="font-bold">Notice:</span>
+        <span id="error-banner-text" class="break-words">Something unexpected happened, but your data is safe.</span>
+      </div>
+      <button onclick="dismissErrorBanner()" class="shrink-0 px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 font-bold text-rose-950">Dismiss</button>
+    </div>
+  </div>
+
+  <!-- STICKY TOP HEADER -->
+  <header class="sticky top-0 z-30 bg-cream-50/95 backdrop-blur-md border-b border-cream-200 safe-top px-4 pb-3">
+    <div class="max-w-lg mx-auto flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <button onclick="switchTab('profile')" aria-label="Open Cat Profile" class="relative w-12 h-12 rounded-2xl bg-terracotta-100 border border-terracotta-200 flex items-center justify-center overflow-hidden shrink-0">
+          <img id="header-cat-photo" alt="Cat avatar" class="w-full h-full object-cover hidden" />
+          <span id="header-cat-emoji" class="text-2xl" aria-hidden="true">🐱</span>
+        </button>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <h1 id="header-cat-name" class="text-lg font-bold text-slateink-900 truncate">My Cat</h1>
+            <span id="offline-badge" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-950 border border-amber-300">Offline</span>
+          </div>
+          <p id="header-today-date" class="text-xs font-medium text-slate-600 truncate">Loading date...</p>
+        </div>
+      </div>
+
+      <button onclick="openQuickActionSheet()" class="min-h-[48px] px-3.5 py-2 rounded-2xl bg-terracotta-600 hover:bg-terracotta-700 active:scale-95 text-white font-bold text-sm flex items-center gap-1.5 shrink-0">
+        <span aria-hidden="true" class="text-base leading-none">+</span>
+        <span>Quick Log</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT CONTAINER -->
+  <main id="app-content" class="flex-1 max-w-lg w-full mx-auto px-4 pt-4 main-scroll-area space-y-5"></main>
+
+  <!-- BOTTOM NAVIGATION BAR (5 TABS) -->
+  <nav aria-label="Primary Navigation" class="fixed bottom-0 inset-x-0 z-30 bg-cream-50/95 backdrop-blur-md border-t border-cream-200 safe-bottom-nav px-2 pt-1.5">
+    <div class="max-w-lg mx-auto grid grid-cols-5 gap-1">
+      <button onclick="switchTab('today')" data-tab="today" class="nav-btn flex flex-col items-center justify-center min-h-[54px] rounded-2xl text-xs font-bold transition">
+        <span aria-hidden="true" class="text-lg leading-none mb-0.5">☀️</span>
+        <span>Today</span>
+      </button>
+
+      <button onclick="switchTab('log')" data-tab="log" class="nav-btn flex flex-col items-center justify-center min-h-[54px] rounded-2xl text-xs font-bold transition">
+        <span aria-hidden="true" class="text-lg leading-none mb-0.5">📝</span>
+        <span>Logs</span>
+      </button>
+
+      <button onclick="switchTab('health')" data-tab="health" class="nav-btn flex flex-col items-center justify-center min-h-[54px] rounded-2xl text-xs font-bold transition relative">
+        <span aria-hidden="true" class="text-lg leading-none mb-0.5">🩺</span>
+        <span>Health</span>
+        <span id="nav-health-badge" class="hidden absolute top-1.5 right-3 w-2.5 h-2.5 rounded-full bg-rose-600 ring-2 ring-cream-50"></span>
+      </button>
+
+      <button onclick="switchTab('history')" data-tab="history" class="nav-btn flex flex-col items-center justify-center min-h-[54px] rounded-2xl text-xs font-bold transition">
+        <span aria-hidden="true" class="text-lg leading-none mb-0.5">📊</span>
+        <span>History</span>
+      </button>
+
+      <button onclick="switchTab('profile')" data-tab="profile" class="nav-btn flex flex-col items-center justify-center min-h-[54px] rounded-2xl text-xs font-bold transition">
+        <span aria-hidden="true" class="text-lg leading-none mb-0.5">🐾</span>
+        <span>Cat & Data</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- MODAL / BOTTOM SHEET -->
+  <div id="modal-backdrop" onclick="closeModalOnBackdrop(event)" class="fixed inset-0 z-40 bg-slate-900/50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div id="modal-panel" class="w-full max-w-lg bg-cream-50 rounded-t-3xl sm:rounded-3xl border border-cream-200 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-cream-200 flex items-center justify-between bg-cream-100/80">
+        <h2 id="modal-title" class="text-lg font-bold text-slateink-900">Modal</h2>
+        <button onclick="closeModal()" aria-label="Close modal" class="min-w-[44px] min-h-[44px] rounded-full bg-cream-200 hover:bg-cream-300 flex items-center justify-center text-slate-800 font-bold">✕</button>
+      </div>
+      <div id="modal-body" class="p-5 overflow-y-auto space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toast-container" class="fixed top-20 inset-x-4 z-50 pointer-events-none flex flex-col items-center gap-2"></div>
+
+  <script>
+    /*************************************************************************
+     * 1. CONSTANTS & DEFAULT STATE
+     *************************************************************************/
+    const DB_NAME = 'PurrLogDB_v1';
+    const DB_VERSION = 1;
+    const STORE_NAME = 'appData';
+    const STORAGE_KEY_FALLBACK = 'PurrLog_State_Mirror_v1';
+
+    const PEE_SIZES = [
+      { id: 'Pea', label: 'Pea', desc: '~1 cm tiny clump', dots: 1 },
+      { id: 'Peanut', label: 'Peanut', desc: '~2 cm small clump', dots: 2 },
+      { id: 'Walnut', label: 'Walnut', desc: '~3–4 cm medium clump', dots: 3 },
+      { id: 'Small egg', label: 'Small egg', desc: '~5 cm standard clump', dots: 4 },
+      { id: 'Large egg', label: 'Large egg', desc: '~6–7 cm large clump', dots: 5 },
+      { id: 'Very large', label: 'Very large', desc: '8+ cm extra large', dots: 6 },
+    ];
+
+    const POO_SIZES = ['Small', 'Normal', 'Large'];
+
+    const POO_CONSISTENCIES = [
+      'Hard / dry',
+      'Firm',
+      'Normal',
+      'Soft formed',
+      'Very soft',
+      'Mushy',
+      'Semi-liquid',
+      'Watery'
+    ];
+
+    const POO_COLOURS = [
+      { id: 'Brown', swatch: '#6B4423' },
+      { id: 'Dark brown', swatch: '#3B2314' },
+      { id: 'Light brown / tan', swatch: '#B08968' },
+      { id: 'Yellowish', swatch: '#CA8A04' },
+      { id: 'Greenish', swatch: '#4D7C0F' },
+      { id: 'Black / tarry', swatch: '#18181B' },
+      { id: 'Red streaks', swatch: '#B91C1C' },
+      { id: 'Other', swatch: '#94A3B8' }
+    ];
+
+    const FOOD_TYPES = ['Wet', 'Dry', 'Treat', 'Other'];
+    const EATEN_OPTIONS = ['All (100%)', 'Most (~75%)', 'Half (~50%)', 'A little (~25%)', 'None (0%)', 'Custom / See notes'];
+
+    const HEALTH_TYPES = [
+      { id: 'vaccination', label: 'Vaccination', icon: '💉' },
+      { id: 'vet', label: 'Vet Visit', icon: '🩺' },
+      { id: 'medication', label: 'Medication', icon: '💊' },
+      { id: 'prevention', label: 'Flea / Tick / Worm', icon: '🛡️' },
+      { id: 'weight', label: 'Weight', icon: '⚖️' },
+      { id: 'note', label: 'Health Note', icon: '📋' }
+    ];
+
+    const VACCINE_PRESETS = [
+      'FVRCP (Core 3-in-1)',
+      'Rabies',
+      'FeLV (Leukemia)',
+      'Annual Booster',
+      'Kitten Shot'
+    ];
+
+    const VET_REASON_PRESETS = [
+      'Annual Checkup',
+      'Illness / Symptoms',
+      'Dental',
+      'Follow-up',
+      'Grooming / Nail Trim',
+      'Surgery / Procedure'
+    ];
+
+    const DEFAULT_STATE = {
+      profile: {
+        name: 'Mochi',
+        photo: '',
+        birthday: '',
+        birthdayIsEstimate: true,
+        adoptionDate: '',
+        sex: 'Female (Spayed)',
+        breed: '',
+        microchip: '',
+        vetClinic: '',
+        vetPhone: '',
+        vetAddress: '',
+        notes: ''
+      },
+      savedFoods: [
+        { id: 'food-1', name: 'Chicken Pate', foodType: 'Wet', defaultOffered: '85 g (1 tin)' },
+        { id: 'food-2', name: 'Indoor Salmon Kibble', foodType: 'Dry', defaultOffered: '25 g' },
+        { id: 'food-3', name: 'Freeze-Dried Minnows', foodType: 'Treat', defaultOffered: '4 pieces' }
+      ],
+      toiletingLogs: [],
+      mealLogs: [],
+      waterLogs: [],
+      healthRecords: []
+    };
+
+    let appState = cloneDefaultState();
+    let currentTab = 'today';
+    let logSubTab = 'pee';
+    let healthSubFilter = 'all';
+    let historyCategoryFilter = 'all';
+    let historyStartDate = '';
+    let historyEndDate = '';
+    let dbInstance = null;
+    let tempUploadedPhoto = '';
+    let _editingHealthRecord = null;
+
+    function cloneDefaultState() {
+      return {
+        profile: { ...DEFAULT_STATE.profile },
+        savedFoods: DEFAULT_STATE.savedFoods.map(f => ({ ...f })),
+        toiletingLogs: [],
+        mealLogs: [],
+        waterLogs: [],
+        healthRecords: []
+      };
+    }
+
+    function normalizeLoadedState(raw) {
+      const base = cloneDefaultState();
+      if (!raw || typeof raw !== 'object') return base;
+      return {
+        profile: { ...base.profile, ...(raw.profile && typeof raw.profile === 'object' ? raw.profile : {}) },
+        savedFoods: Array.isArray(raw.savedFoods) && raw.savedFoods.length > 0 ? raw.savedFoods : base.savedFoods,
+        toiletingLogs: Array.isArray(raw.toiletingLogs) ? raw.toiletingLogs : [],
+        mealLogs: Array.isArray(raw.mealLogs) ? raw.mealLogs : [],
+        waterLogs: Array.isArray(raw.waterLogs) ? raw.waterLogs : [],
+        healthRecords: Array.isArray(raw.healthRecords) ? raw.healthRecords : []
+      };
+    }
+
+    /*************************************************************************
+     * 2. ERROR HANDLING & SAFE STORAGE (INDEXEDDB + LOCALSTORAGE MIRROR)
+     *************************************************************************/
+    function showErrorBanner(msg) {
+      try {
+        const banner = document.getElementById('error-banner');
+        const text = document.getElementById('error-banner-text');
+        if (banner && text) {
+          text.textContent = msg || 'An unexpected error occurred. Your existing data remains safe.';
+          banner.classList.remove('hidden');
+        }
+      } catch (_) {}
+    }
+
+    function dismissErrorBanner() {
+      try {
+        document.getElementById('error-banner')?.classList.add('hidden');
+      } catch (_) {}
+    }
+
+    window.addEventListener('error', (event) => {
+      if (event && event.message) {
+        showErrorBanner(event.message);
+      }
+    });
+
+    window.addEventListener('unhandledrejection', (event) => {
+      const reason = event && event.reason ? (event.reason.message || String(event.reason)) : 'Background operation issue';
+      showErrorBanner(reason);
+    });
+
+    function readLocalStorageMirror() {
+      try {
+        const raw = window.localStorage.getItem(STORAGE_KEY_FALLBACK);
+        if (!raw) return null;
+        return JSON.parse(raw);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function writeLocalStorageMirror(stateObj) {
+      try {
+        window.localStorage.setItem(STORAGE_KEY_FALLBACK, JSON.stringify(stateObj));
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function openIndexedDBSafe() {
+      return new Promise((resolve) => {
+        try {
+          if (!('indexedDB' in window) || !window.indexedDB) {
+            resolve(null);
+            return;
+          }
+          const timer = setTimeout(() => resolve(null), 1500);
+          const req = window.indexedDB.open(DB_NAME, DB_VERSION);
+
+          req.onupgradeneeded = (e) => {
+            try {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains(STORE_NAME)) {
+                db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+              }
+            } catch (_) {}
+          };
+
+          req.onsuccess = (e) => {
+            clearTimeout(timer);
+            resolve(e.target.result);
+          };
+
+          req.onerror = () => {
+            clearTimeout(timer);
+            resolve(null);
+          };
+
+          req.onblocked = () => {
+            clearTimeout(timer);
+            resolve(null);
+          };
+        } catch (_) {
+          resolve(null);
+        }
+      });
+    }
+
+    function readFromIDB(db) {
+      return new Promise((resolve) => {
+        if (!db) {
+          resolve(null);
+          return;
+        }
+        try {
+          const tx = db.transaction(STORE_NAME, 'readonly');
+          const store = tx.objectStore(STORE_NAME);
+          const getReq = store.get('purrlog_main_state');
+          getReq.onsuccess = () => {
+            resolve(getReq.result && getReq.result.data ? getReq.result.data : null);
+          };
+          getReq.onerror = () => resolve(null);
+        } catch (_) {
+          resolve(null);
+        }
+      });
+    }
+
+    function writeToIDB(db, stateObj) {
+      return new Promise((resolve) => {
+        if (!db) {
+          resolve(false);
+          return;
+        }
+        try {
+          const tx = db.transaction(STORE_NAME, 'readwrite');
+          const store = tx.objectStore(STORE_NAME);
+          const putReq = store.put({ id: 'purrlog_main_state', data: stateObj, updatedAt: new Date().toISOString() });
+          putReq.onsuccess = () => resolve(true);
+          putReq.onerror = () => resolve(false);
+        } catch (_) {
+          resolve(false);
+        }
+      });
+    }
+
+    async function loadInitialState() {
+      const lsData = readLocalStorageMirror();
+      if (lsData) {
+        appState = normalizeLoadedState(lsData);
+      }
+
+      dbInstance = await openIndexedDBSafe();
+      if (dbInstance) {
+        const idbData = await readFromIDB(dbInstance);
+        if (idbData) {
+          appState = normalizeLoadedState(idbData);
+          writeLocalStorageMirror(appState);
+        } else if (lsData) {
+          await writeToIDB(dbInstance, appState);
+        }
+      }
+    }
+
+    async function saveState() {
+      writeLocalStorageMirror(appState);
+      if (dbInstance) {
+        await writeToIDB(dbInstance, appState);
+      } else {
+        dbInstance = await openIndexedDBSafe();
+        if (dbInstance) {
+          await writeToIDB(dbInstance, appState);
+        }
+      }
+    }
+
+    /*************************************************************************
+     * 3. DATE, TIME & HELPER UTILITIES
+     *************************************************************************/
+    function uid(prefix = 'id') {
+      return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function escapeHTML(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getTodayDateString() {
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    }
+
+    function getLocalDateTimeInputValue(dateObj = new Date()) {
+      const d = dateObj instanceof Date ? dateObj : new Date(dateObj);
+      if (Number.isNaN(d.getTime())) {
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      }
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function formatFullDateHeading(dateStr = getTodayDateString()) {
+      try {
+        const parts = dateStr.split('-');
+        const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        return d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' });
+      } catch (_) {
+        return dateStr;
+      }
+    }
+
+    function formatDisplayDate(dateStr) {
+      if (!dateStr) return '';
+      try {
+        const parts = dateStr.slice(0, 10).split('-');
+        const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+      } catch (_) {
+        return dateStr;
+      }
+    }
+
+    function formatDisplayDateTime(dtStr) {
+      if (!dtStr) return '';
+      try {
+        const d = new Date(dtStr);
+        if (Number.isNaN(d.getTime())) return dtStr;
+        const todayStr = getTodayDateString();
+        const itemDateStr = getLocalDateTimeInputValue(d).slice(0, 10);
+        const timePart = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        if (itemDateStr === todayStr) return `Today, ${timePart}`;
+        const datePart = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+        return `${datePart}, ${timePart}`;
+      } catch (_) {
+        return dtStr;
+      }
+    }
+
+    function daysDifferenceFromToday(dateStr) {
+      if (!dateStr) return null;
+      try {
+        const todayParts = getTodayDateString().split('-');
+        const targetParts = dateStr.slice(0, 10).split('-');
+        const t0 = Date.UTC(Number(todayParts[0]), Number(todayParts[1]) - 1, Number(todayParts[2]));
+        const t1 = Date.UTC(Number(targetParts[0]), Number(targetParts[1]) - 1, Number(targetParts[2]));
+        return Math.round((t1 - t0) / 86400000);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function addOffsetToDateStr(baseDateStr, { years = 0, days = 0 }) {
+      const parts = (baseDateStr || getTodayDateString()).split('-');
+      const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      if (years) d.setFullYear(d.getFullYear() + years);
+      if (days) d.setDate(d.getDate() + days);
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    }
+
+    function getUpcomingAnniversaries() {
+      const items = [];
+      const todayParts = getTodayDateString().split('-');
+      const curYear = Number(todayParts[0]);
+      const todayUtc = Date.UTC(curYear, Number(todayParts[1]) - 1, Number(todayParts[2]));
+
+      const checkAnnual = (rawDate, titleBase, icon, isEstimate = false) => {
+        if (!rawDate || rawDate.length < 10) return;
+        const m = Number(rawDate.slice(5, 7)) - 1;
+        const day = Number(rawDate.slice(8, 10));
+        const origYear = Number(rawDate.slice(0, 4));
+        let nextUtc = Date.UTC(curYear, m, day);
+        let targetYear = curYear;
+        if (nextUtc < todayUtc) {
+          targetYear = curYear + 1;
+          nextUtc = Date.UTC(targetYear, m, day);
+        }
+        const diff = Math.round((nextUtc - todayUtc) / 86400000);
+        if (diff >= 0 && diff <= 30) {
+          const ageOrYears = targetYear - origYear;
+          const suffix = ageOrYears > 0 ? ` (${ageOrYears}${isEstimate ? ' est.' : ''})` : '';
+          items.push({
+            icon,
+            label: `${titleBase}${suffix}`,
+            when: diff === 0 ? 'Today!' : diff === 1 ? 'Tomorrow' : `In ${diff} days`,
+            daysDiff: diff
+          });
+        }
+      };
+
+      checkAnnual(appState.profile.birthday, `${appState.profile.name || 'Cat'}'s Birthday`, '🎂', !!appState.profile.birthdayIsEstimate);
+      checkAnnual(appState.profile.adoptionDate, 'Adoption Anniversary', '🏡', false);
+      return items.sort((a, b) => a.daysDiff - b.daysDiff);
+    }
+
+    function getHealthReminders() {
+      const reminders = [];
+      for (const rec of appState.healthRecords) {
+        if (rec.reminderCompleted) continue;
+        let targetDate = '';
+        let title = '';
+        const clinic = rec.clinic || '';
+
+        if (rec.type === 'vaccination' && rec.nextDueDate) {
+          targetDate = rec.nextDueDate;
+          title = `Vaccine due: ${rec.vaccineName || 'Vaccination'}`;
+        } else if (rec.type === 'prevention' && rec.nextDueDate) {
+          targetDate = rec.nextDueDate;
+          title = `Prevention due: ${rec.product || 'Flea/Tick/Worm'}`;
+        } else if (rec.type === 'vet' && rec.followUpDate) {
+          targetDate = rec.followUpDate;
+          title = `Vet follow-up: ${rec.reason || 'Checkup'}`;
+        } else if (rec.type === 'medication' && rec.endDate) {
+          const diff = daysDifferenceFromToday(rec.endDate);
+          if (diff !== null && diff >= 0 && diff <= 30) {
+            targetDate = rec.endDate;
+            title = `Medication ends: ${rec.medName || 'Medication'}`;
+          }
+        }
+
+        if (targetDate) {
+          const diff = daysDifferenceFromToday(targetDate);
+          if (diff !== null && diff <= 60) {
+            reminders.push({
+              id: rec.id,
+              title,
+              clinic,
+              date: targetDate,
+              daysDiff: diff,
+              isOverdue: diff < 0,
+              isDueSoon: diff >= 0 && diff <= 14,
+              recType: rec.type
+            });
+          }
+        }
+      }
+      return reminders.sort((a, b) => a.daysDiff - b.daysDiff);
+    }
+
+    function showToast(message, tone = 'success') {
+      try {
+        const container = document.getElementById('toast-container');
+        if (!container) return;
+        const el = document.createElement('div');
+        const styles = tone === 'warn'
+          ? 'bg-amber-950 text-amber-50 border border-amber-700'
+          : tone === 'info'
+          ? 'bg-slate-900 text-white border border-slate-700'
+          : 'bg-emerald-950 text-emerald-50 border border-emerald-700';
+        el.className = `${styles} px-4 py-2.5 rounded-2xl shadow-lg text-sm font-bold flex items-center gap-2 max-w-sm`;
+        el.innerHTML = `<span aria-hidden="true">${tone === 'warn' ? '⚠️' : '✓'}</span><span>${escapeHTML(message)}</span>`;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.25s ease';
+          setTimeout(() => el.remove(), 260);
+        }, 2300);
+      } catch (_) {}
+    }
+
+    /*************************************************************************
+     * 4. NAVIGATION & HEADER SYNC
+     *************************************************************************/
+    function updateHeaderAndBadges() {
+      const nameEl = document.getElementById('header-cat-name');
+      const dateEl = document.getElementById('header-today-date');
+      const photoEl = document.getElementById('header-cat-photo');
+      const emojiEl = document.getElementById('header-cat-emoji');
+      const offlineBadge = document.getElementById('offline-badge');
+      const healthBadge = document.getElementById('nav-health-badge');
+
+      if (nameEl) nameEl.textContent = appState.profile.name || 'My Cat';
+      if (dateEl) dateEl.textContent = formatFullDateHeading(getTodayDateString());
+
+      if (photoEl && emojiEl) {
+        if (appState.profile.photo) {
+          photoEl.src = appState.profile.photo;
+          photoEl.classList.remove('hidden');
+          emojiEl.classList.add('hidden');
+        } else {
+          photoEl.classList.add('hidden');
+          emojiEl.classList.remove('hidden');
+        }
+      }
+
+      if (offlineBadge) {
+        if (navigator.onLine === false) offlineBadge.classList.remove('hidden');
+        else offlineBadge.classList.add('hidden');
+      }
+
+      if (healthBadge) {
+        const hasUrgent = getHealthReminders().some(r => r.isOverdue || r.isDueSoon);
+        if (hasUrgent) healthBadge.classList.remove('hidden');
+        else healthBadge.classList.add('hidden');
+      }
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const isActive = btn.dataset.tab === currentTab;
+        btn.className = `nav-btn flex flex-col items-center justify-center min-h-[54px] rounded-2xl text-xs font-bold transition relative ${
+          isActive
+            ? 'bg-terracotta-100 text-terracotta-800 border border-terracotta-200'
+            : 'text-slate-600 hover:bg-cream-100'
+        }`;
+      });
+    }
+
+    function switchTab(tabName, subTab = null) {
+      currentTab = tabName || 'today';
+      if (subTab && tabName === 'log') {
+        logSubTab = subTab;
+      }
+      updateHeaderAndBadges();
+      renderCurrentTab();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function renderCurrentTab() {
+      const container = document.getElementById('app-content');
+      if (!container) return;
+
+      try {
+        updateHeaderAndBadges();
+        if (currentTab === 'today') {
+          container.innerHTML = renderTodayView();
+        } else if (currentTab === 'log') {
+          container.innerHTML = renderTrackersView();
+        } else if (currentTab === 'health') {
+          container.innerHTML = renderHealthView();
+        } else if (currentTab === 'history') {
+          container.innerHTML = renderHistoryView();
+        } else if (currentTab === 'profile') {
+          container.innerHTML = renderProfileAndDataView();
+        } else {
+          container.innerHTML = renderTodayView();
+        }
+      } catch (err) {
+        showErrorBanner(err && err.message ? err.message : 'Unable to render view');
+        container.innerHTML = `
+          <div class="bg-cream-50 rounded-3xl p-5 border border-cream-200 space-y-3">
+            <h2 class="text-base font-bold text-slateink-900">Display Recovery</h2>
+            <p class="text-xs text-slate-700">A view rendering issue occurred. Tap below to reload the Today dashboard.</p>
+            <button onclick="switchTab('today')" class="min-h-[48px] px-4 py-2 rounded-2xl bg-terracotta-600 text-white font-bold text-sm">Go to Today</button>
+          </div>
+        `;
+      }
+    }
+
+    /*************************************************************************
+     * 5. TODAY DASHBOARD VIEW
+     *************************************************************************/
+    function getAllEventsFlat() {
+      const events = [];
+
+      for (const t of appState.toiletingLogs) {
+        events.push({
+          id: t.id,
+          category: t.kind, // 'pee' | 'poo'
+          dateTime: t.dateTime,
+          dateStr: (t.dateTime || '').slice(0, 10),
+          raw: t
+        });
+      }
+
+      for (const m of appState.mealLogs) {
+        events.push({
+          id: m.id,
+          category: 'meal',
+          dateTime: m.dateTime,
+          dateStr: (m.dateTime || '').slice(0, 10),
+          raw: m
+        });
+      }
+
+      for (const w of appState.waterLogs) {
+        events.push({
+          id: w.id,
+          category: 'water',
+          dateTime: w.dateTime,
+          dateStr: (w.dateTime || '').slice(0, 10),
+          raw: w
+        });
+      }
+
+      for (const h of appState.healthRecords) {
+        const dt = h.dateTime || (h.date ? `${h.date}T12:00` : '');
+        events.push({
+          id: h.id,
+          category: h.type === 'weight' ? 'weight' : 'health',
+          dateTime: dt,
+          dateStr: (dt || '').slice(0, 10),
+          raw: h
+        });
+      }
+
+      return events.sort((a, b) => new Date(b.dateTime || 0) - new Date(a.dateTime || 0));
+    }
+
+    function renderTodayView() {
+      const today = getTodayDateString();
+      const peeToday = appState.toiletingLogs.filter(x => x.kind === 'pee' && (x.dateTime || '').startsWith(today));
+      const pooToday = appState.toiletingLogs.filter(x => x.kind === 'poo' && (x.dateTime || '').startsWith(today));
+      const mealsToday = appState.mealLogs.filter(x => (x.dateTime || '').startsWith(today));
+      const waterToday = appState.waterLogs.filter(x => (x.dateTime || '').startsWith(today));
+      const totalWaterMl = waterToday.reduce((sum, x) => sum + (Number(x.amountMl) || 0), 0);
+
+      const todaysEvents = getAllEventsFlat().filter(e => e.dateStr === today);
+      const reminders = getHealthReminders();
+      const anniversaries = getUpcomingAnniversaries();
+
+      return `
+        <!-- QUICK LOG DAILY + VACCINATION & VET VISIT -->
+        <section aria-label="Quick Actions" class="bg-cream-50 rounded-3xl p-4 border border-cream-200 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-600">Quick Log</h2>
+            <span class="text-xs text-slate-600">Tap to record</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <button onclick="openLogModal('pee')" class="tap-card min-h-[64px] p-3 rounded-2xl bg-amber-50 hover:bg-amber-100 border-2 border-amber-200 flex items-center gap-3 text-left">
+              <span aria-hidden="true" class="w-11 h-11 rounded-xl bg-amber-200/80 flex items-center justify-center text-2xl shrink-0">💧</span>
+              <div>
+                <div class="font-bold text-slateink-900 text-base">Log Pee</div>
+                <div class="text-xs text-slate-700">Clump size</div>
+              </div>
+            </button>
+
+            <button onclick="openLogModal('poo')" class="tap-card min-h-[64px] p-3 rounded-2xl bg-orange-50 hover:bg-orange-100 border-2 border-orange-200 flex items-center gap-3 text-left">
+              <span aria-hidden="true" class="w-11 h-11 rounded-xl bg-orange-200/80 flex items-center justify-center text-2xl shrink-0">💩</span>
+              <div>
+                <div class="font-bold text-slateink-900 text-base">Log Poo</div>
+                <div class="text-xs text-slate-700">Size & texture</div>
+              </div>
+            </button>
+
+            <button onclick="openLogModal('meal')" class="tap-card min-h-[64px] p-3 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border-2 border-emerald-200 flex items-center gap-3 text-left">
+              <span aria-hidden="true" class="w-11 h-11 rounded-xl bg-emerald-200/80 flex items-center justify-center text-2xl shrink-0">🍽️</span>
+              <div>
+                <div class="font-bold text-slateink-900 text-base">Log Meal</div>
+                <div class="text-xs text-slate-700">Food & eaten</div>
+              </div>
+            </button>
+
+            <button onclick="openLogModal('water')" class="tap-card min-h-[64px] p-3 rounded-2xl bg-sky-50 hover:bg-sky-100 border-2 border-sky-200 flex items-center gap-3 text-left">
+              <span aria-hidden="true" class="w-11 h-11 rounded-xl bg-sky-200/80 flex items-center justify-center text-2xl shrink-0">🥣</span>
+              <div>
+                <div class="font-bold text-slateink-900 text-base">Log Water</div>
+                <div class="text-xs text-slate-700">Amount in ml</div>
+              </div>
+            </button>
+          </div>
+
+          <!-- VACCINATION & VET VISIT QUICK ACTIONS -->
+          <div class="grid grid-cols-2 gap-2.5 pt-1 border-t border-cream-200">
+            <button onclick="openHealthModal(null, 'vaccination')" class="tap-card min-h-[56px] p-3 rounded-2xl bg-terracotta-50 hover:bg-terracotta-100 border-2 border-terracotta-200 flex items-center gap-2.5 text-left">
+              <span aria-hidden="true" class="w-10 h-10 rounded-xl bg-terracotta-200/80 flex items-center justify-center text-xl shrink-0">💉</span>
+              <div>
+                <div class="font-bold text-slateink-900 text-sm">+ Vaccination</div>
+                <div class="text-xs text-slate-700">Shot & due date</div>
+              </div>
+            </button>
+
+            <button onclick="openHealthModal(null, 'vet')" class="tap-card min-h-[56px] p-3 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border-2 border-indigo-200 flex items-center gap-2.5 text-left">
+              <span aria-hidden="true" class="w-10 h-10 rounded-xl bg-indigo-200/80 flex items-center justify-center text-xl shrink-0">🩺</span>
+              <div>
+                <div class="font-bold text-slateink-900 text-sm">+ Vet Visit</div>
+                <div class="text-xs text-slate-700">Visit & notes</div>
+              </div>
+            </button>
+          </div>
+        </section>
+
+        <!-- TODAY'S SUMMARY COUNTERS -->
+        <section aria-label="Today's Summary" class="bg-cream-50 rounded-3xl p-4 border border-cream-200 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-600">Today's Summary</h2>
+            <span class="text-xs font-semibold text-slate-600">${todaysEvents.length} logged today</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div onclick="switchTab('log', 'pee')" class="cursor-pointer p-3.5 rounded-2xl border ${peeToday.length === 0 ? 'bg-cream-100/70 border-dashed border-cream-300' : 'bg-amber-50/70 border-amber-200'}">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase text-slate-700">Pee</span>
+                <span aria-hidden="true" class="text-lg">💧</span>
+              </div>
+              <div class="mt-1 text-2xl font-extrabold text-slateink-900">${peeToday.length}</div>
+              <div class="mt-0.5 text-xs font-medium ${peeToday.length === 0 ? 'text-slate-600' : 'text-amber-950'}">
+                ${peeToday.length === 0 ? 'Not yet logged today' : `${peeToday.length} ${peeToday.length === 1 ? 'entry' : 'entries'} today`}
+              </div>
+            </div>
+
+            <div onclick="switchTab('log', 'poo')" class="cursor-pointer p-3.5 rounded-2xl border ${pooToday.length === 0 ? 'bg-cream-100/70 border-dashed border-cream-300' : 'bg-orange-50/70 border-orange-200'}">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase text-slate-700">Poo</span>
+                <span aria-hidden="true" class="text-lg">💩</span>
+              </div>
+              <div class="mt-1 text-2xl font-extrabold text-slateink-900">${pooToday.length}</div>
+              <div class="mt-0.5 text-xs font-medium ${pooToday.length === 0 ? 'text-slate-600' : 'text-orange-950'}">
+                ${pooToday.length === 0 ? 'Not yet logged today' : `${pooToday.length} ${pooToday.length === 1 ? 'entry' : 'entries'} today`}
+              </div>
+            </div>
+
+            <div onclick="switchTab('log', 'meal')" class="cursor-pointer p-3.5 rounded-2xl border ${mealsToday.length === 0 ? 'bg-cream-100/70 border-dashed border-cream-300' : 'bg-emerald-50/70 border-emerald-200'}">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase text-slate-700">Meals</span>
+                <span aria-hidden="true" class="text-lg">🍽️</span>
+              </div>
+              <div class="mt-1 text-2xl font-extrabold text-slateink-900">${mealsToday.length}</div>
+              <div class="mt-0.5 text-xs font-medium ${mealsToday.length === 0 ? 'text-slate-600' : 'text-emerald-950'}">
+                ${mealsToday.length === 0 ? 'Not yet logged today' : `${mealsToday.length} meal${mealsToday.length === 1 ? '' : 's'} logged`}
+              </div>
+            </div>
+
+            <div onclick="switchTab('log', 'water')" class="cursor-pointer p-3.5 rounded-2xl border ${waterToday.length === 0 ? 'bg-cream-100/70 border-dashed border-cream-300' : 'bg-sky-50/70 border-sky-200'}">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase text-slate-700">Water</span>
+                <span aria-hidden="true" class="text-lg">🥣</span>
+              </div>
+              <div class="mt-1 text-2xl font-extrabold text-slateink-900">${totalWaterMl} <span class="text-sm font-semibold">ml</span></div>
+              <div class="mt-0.5 text-xs font-medium ${waterToday.length === 0 ? 'text-slate-600' : 'text-sky-950'}">
+                ${waterToday.length === 0 ? 'Not yet logged today' : `${waterToday.length} log${waterToday.length === 1 ? '' : 's'} today`}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- HEALTH & VET REMINDERS + UPCOMING DATES -->
+        <section aria-label="Health and Vet Reminders" class="bg-cream-50 rounded-3xl p-4 border border-cream-200 space-y-3">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-600">Health & Vet Reminders</h2>
+            <div class="flex items-center gap-1.5">
+              <button onclick="openHealthModal(null, 'vaccination')" class="min-h-[38px] px-3 py-1 rounded-xl bg-terracotta-100 hover:bg-terracotta-200 text-terracotta-900 text-xs font-bold">+ Vaccine</button>
+              <button onclick="openHealthModal(null, 'vet')" class="min-h-[38px] px-3 py-1 rounded-xl bg-indigo-100 hover:bg-indigo-200 text-indigo-950 text-xs font-bold">+ Vet Visit</button>
+            </div>
+          </div>
+
+          ${(reminders.length === 0 && anniversaries.length === 0) ? `
+            <div class="p-3.5 rounded-2xl bg-cream-100/80 border border-dashed border-cream-300 text-xs text-slate-700 flex items-center justify-between gap-2">
+              <span>No upcoming reminders or anniversaries in the next 30–60 days.</span>
+              <button onclick="switchTab('health')" class="shrink-0 font-bold text-terracotta-700 underline min-h-[36px] px-1">Health Tab</button>
+            </div>
+          ` : `
+            <div class="space-y-2.5">
+              ${reminders.slice(0, 4).map(r => `
+                <div class="p-3 rounded-2xl border space-y-2 ${r.isOverdue ? 'bg-rose-50 border-rose-300' : r.isDueSoon ? 'bg-amber-50 border-amber-300' : 'bg-cream-100/80 border-cream-300'}">
+                  <div onclick="openHealthModal('${r.id}')" class="cursor-pointer flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="text-sm font-bold text-slateink-900 truncate">${escapeHTML(r.title)}</div>
+                      <div class="text-xs text-slate-700">Due ${formatDisplayDate(r.date)}${r.clinic ? ` • ${escapeHTML(r.clinic)}` : ''}</div>
+                    </div>
+                    <span class="shrink-0 text-xs font-bold px-2.5 py-1 rounded-full ${r.isOverdue ? 'bg-rose-700 text-white' : r.isDueSoon ? 'bg-amber-200 text-amber-950' : 'bg-emerald-100 text-emerald-950'}">
+                      ${r.isOverdue ? `${Math.abs(r.daysDiff)}d overdue` : r.daysDiff === 0 ? 'Due today' : `In ${r.daysDiff}d`}
+                    </span>
+                  </div>
+                  <div class="flex items-center gap-2 pt-1 border-t border-black/10">
+                    <button onclick="logNextFromReminder('${r.id}')" class="min-h-[38px] px-3 py-1 rounded-xl bg-white hover:bg-cream-100 border border-cream-300 text-xs font-bold text-slateink-900">
+                      ✓ Log Next / Renew
+                    </button>
+                    <button onclick="markReminderDone('${r.id}')" class="min-h-[38px] px-3 py-1 rounded-xl bg-white/80 hover:bg-white border border-cream-300 text-xs font-semibold text-slate-700">
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              `).join('')}
+
+              ${anniversaries.map(a => `
+                <div onclick="switchTab('profile')" class="cursor-pointer p-3 rounded-2xl bg-terracotta-50 border border-terracotta-200 flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span aria-hidden="true" class="text-xl">${a.icon}</span>
+                    <div class="min-w-0">
+                      <div class="text-sm font-bold text-slateink-900 truncate">${escapeHTML(a.label)}</div>
+                      <div class="text-xs font-bold text-terracotta-800">${escapeHTML(a.when)}</div>
+                    </div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </section>
+
+        <!-- LATEST ENTRIES TODAY -->
+        <section aria-label="Latest Entries Today" class="bg-cream-50 rounded-3xl p-4 border border-cream-200 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-600">Latest Entries Today</h2>
+            <button onclick="switchTab('history')" class="text-xs font-bold text-terracotta-700 underline min-h-[36px] px-1">All History</button>
+          </div>
+
+          ${todaysEvents.length === 0 ? `
+            <div class="p-5 rounded-2xl bg-cream-100/80 border border-dashed border-cream-300 text-center space-y-1">
+              <p class="text-sm font-bold text-slate-800">No entries logged yet today.</p>
+              <p class="text-xs text-slate-600">Tap any Quick Log button above to record an event.</p>
+            </div>
+          ` : `
+            <div class="space-y-2.5">
+              ${todaysEvents.slice(0, 6).map(ev => renderUnifiedEventRow(ev)).join('')}
+            </div>
+          `}
+        </section>
+      `;
+    }
+
+    function renderUnifiedEventRow(ev) {
+      if (ev.category === 'pee' || ev.category === 'poo') {
+        return renderToiletingCard(ev.raw);
+      }
+      if (ev.category === 'meal') {
+        return renderMealCard(ev.raw);
+      }
+      if (ev.category === 'water') {
+        return renderWaterCard(ev.raw);
+      }
+      return renderHealthCard(ev.raw);
+    }
+
+    /*************************************************************************
+     * 6. LOGS VIEW (PEE, POO, MEAL, WATER)
+     *************************************************************************/
+    function renderTrackersView() {
+      const today = getTodayDateString();
+      const waterTodayMl = appState.waterLogs
+        .filter(w => (w.dateTime || '').startsWith(today))
+        .reduce((sum, w) => sum + (Number(w.amountMl) || 0), 0);
+
+      let listHtml = '';
+      if (logSubTab === 'pee') {
+        const items = [...appState.toiletingLogs.filter(x => x.kind === 'pee')].sort((a, b) => new Date(b.dateTime || 0) - new Date(a.dateTime || 0));
+        listHtml = items.length ? items.map(renderToiletingCard).join('') : emptyStateBox('💧', 'No pee entries yet', 'Tap "+ Log Pee" to record clump size and time.');
+      } else if (logSubTab === 'poo') {
+        const items = [...appState.toiletingLogs.filter(x => x.kind === 'poo')].sort((a, b) => new Date(b.dateTime || 0) - new Date(a.dateTime || 0));
+        listHtml = items.length ? items.map(renderToiletingCard).join('') : emptyStateBox('💩', 'No poo entries yet', 'Tap "+ Log Poo" to record size, consistency, and colour.');
+      } else if (logSubTab === 'meal') {
+        const items = [...appState.mealLogs].sort((a, b) => new Date(b.dateTime || 0) - new Date(a.dateTime || 0));
+        listHtml = items.length ? items.map(renderMealCard).join('') : emptyStateBox('🍽️', 'No meals logged yet', 'Tap "+ Log Meal" to record food, type, and amount.');
+      } else if (logSubTab === 'water') {
+        const items = [...appState.waterLogs].sort((a, b) => new Date(b.dateTime || 0) - new Date(a.dateTime || 0));
+        listHtml = `
+          <div class="p-3.5 rounded-2xl bg-sky-50 border border-sky-200 flex items-center justify-between">
+            <div>
+              <div class="text-xs font-bold uppercase text-sky-950">Logged Today</div>
+              <div class="text-xl font-extrabold text-slateink-900">${waterTodayMl} ml</div>
+            </div>
+            <p class="text-xs text-slate-700 max-w-[200px] text-right">Manual logs may not reflect all water consumed (e.g., fountains or wet food moisture).</p>
+          </div>
+          ${items.length ? items.map(renderWaterCard).join('') : emptyStateBox('🥣', 'No water entries yet', 'Tap "+ Log Water" to record intake in ml.')}
+        `;
+      }
+
+      const addLabelMap = {
+        pee: '+ Log Pee',
+        poo: '+ Log Poo',
+        meal: '+ Log Meal',
+        water: '+ Log Water'
+      };
+
+      return `
+        <div class="bg-cream-50 rounded-3xl p-4 border border-cream-200 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-lg font-bold text-slateink-900">Daily Logs</h2>
+            <button onclick="openLogModal('${logSubTab}')" class="min-h-[48px] px-4 py-2 rounded-2xl bg-terracotta-600 hover:bg-terracotta-700 text-white font-bold text-sm shrink-0">
+              ${addLabelMap[logSubTab] || '+ Log'}
+            </button>
+          </div>
+
+          <div class="grid grid-cols-4 gap-1.5">
+            ${[
+              { id: 'pee', label: '💧 Pee' },
+              { id: 'poo', label: '💩 Poo' },
+              { id: 'meal', label: '🍽️ Meal' },
+              { id: 'water', label: '🥣 Water' }
+            ].map(tab => `
+              <button onclick="setLogSubTab('${tab.id}')" class="min-h-[46px] px-2 py-1.5 rounded-xl text-xs font-bold border ${logSubTab === tab.id ? 'bg-terracotta-600 text-white border-terracotta-600' : 'bg-cream-100 text-slate-800 border-cream-300'}">
+                ${tab.label}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="space-y-2.5">${listHtml}</div>
+      `;
+    }
+
+    function setLogSubTab(tab) {
+      logSubTab = tab;
+      renderCurrentTab();
+    }
+
+    function emptyStateBox(icon, title, desc) {
+      return `
+        <div class="bg-cream-50 rounded-3xl p-7 border border-cream-200 text-center space-y-1.5">
+          <div aria-hidden="true" class="text-3xl">${icon}</div>
+          <div class="text-sm font-bold text-slateink-900">${escapeHTML(title)}</div>
+          <div class="text-xs text-slate-600">${escapeHTML(desc)}</div>
+        </div>
+      `;
+    }
+
+    function renderToiletingCard(item) {
+      const isPee = item.kind === 'pee';
+      const sizeMeta = PEE_SIZES.find(s => s.id === item.clumpSize);
+      const dotsCount = sizeMeta ? sizeMeta.dots : 3;
+
+      return `
+        <article class="bg-cream-50 rounded-2xl p-3.5 border border-cream-200 space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs font-bold uppercase px-2.5 py-0.5 rounded-full ${isPee ? 'bg-amber-100 text-amber-950' : 'bg-orange-100 text-orange-950'}">
+                  ${isPee ? '💧 Pee' : '💩 Poo'}
+                </span>
+                <span class="text-xs font-semibold text-slate-600">${escapeHTML(formatDisplayDateTime(item.dateTime))}</span>
+              </div>
+
+              ${isPee ? `
+                <div class="mt-1.5 flex items-center gap-2 flex-wrap">
+                  <span class="text-sm font-bold text-slateink-900">Clump size: ${escapeHTML(item.clumpSize || 'Normal')}</span>
+                  <span aria-hidden="true" class="inline-flex items-center gap-0.5 text-amber-700 text-xs font-bold">
+                    ${'●'.repeat(dotsCount)}${'○'.repeat(Math.max(0, 6 - dotsCount))}
+                  </span>
+                </div>
+              ` : `
+                <div class="mt-1.5 text-sm font-bold text-slateink-900">
+                  Size: ${escapeHTML(item.pooSize || 'Normal')} • Consistency: ${escapeHTML(item.consistency || 'Normal')}
+                </div>
+                <div class="text-xs font-semibold text-slate-700 mt-0.5">
+                  Colour: ${escapeHTML(item.colour === 'Other' && item.colourOther ? `Other (${item.colourOther})` : (item.colour || 'Brown'))}
+                </div>
+              `}
+
+              ${item.notes ? `<p class="mt-1.5 text-xs text-slate-700 bg-cream-100 px-2.5 py-1.5 rounded-xl border border-cream-200 break-words">${escapeHTML(item.notes)}</p>` : ''}
+            </div>
+
+            <div class="flex items-center gap-1 shrink-0">
+              <button onclick="openLogModal('${item.kind}', '${item.id}')" aria-label="Edit entry" class="min-w-[40px] min-h-[40px] rounded-xl bg-cream-100 hover:bg-cream-200 flex items-center justify-center text-sm">✏️</button>
+              <button onclick="deleteToiletingLog('${item.id}')" aria-label="Delete entry" class="min-w-[40px] min-h-[40px] rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 flex items-center justify-center text-sm">🗑️</button>
+            </div>
+          </div>
+
+          ${item.photo ? `
+            <img src="${item.photo}" alt="Attached photo" class="w-full max-h-48 object-cover rounded-xl border border-cream-200" />
+          ` : ''}
+        </article>
+      `;
+    }
+
+    function renderMealCard(meal) {
+      return `
+        <article class="bg-cream-50 rounded-2xl p-3.5 border border-cream-200">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs font-bold uppercase px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-950">🍽️ ${escapeHTML(meal.foodType || 'Wet')}</span>
+                <span class="text-xs font-semibold text-slate-600">${escapeHTML(formatDisplayDateTime(meal.dateTime))}</span>
+              </div>
+              <div class="text-sm font-bold text-slateink-900 mt-1">${escapeHTML(meal.foodName || 'Meal')}</div>
+              <div class="text-xs text-slate-700 mt-0.5">
+                ${meal.amountOffered ? `Offered: <strong>${escapeHTML(meal.amountOffered)}</strong>` : ''}
+                ${meal.amountOffered && meal.amountEaten ? ' • ' : ''}
+                ${meal.amountEaten ? `Eaten: <strong>${escapeHTML(meal.amountEaten)}</strong>` : ''}
+              </div>
+              ${meal.notes ? `<p class="mt-1.5 text-xs text-slate-700 bg-cream-100 px-2.5 py-1.5 rounded-xl border border-cream-200 break-words">${escapeHTML(meal.notes)}</p>` : ''}
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button onclick="openLogModal('meal', '${meal.id}')" aria-label="Edit meal" class="min-w-[40px] min-h-[40px] rounded-xl bg-cream-100 hover:bg-cream-200 flex items-center justify-center text-sm">✏️</button>
+              <button onclick="deleteMealLog('${meal.id}')" aria-label="Delete meal" class="min-w-[40px] min-h-[40px] rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 flex items-center justify-center text-sm">🗑️</button>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderWaterCard(water) {
+      return `
+        <article class="bg-cream-50 rounded-2xl p-3.5 border border-cream-200">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs font-bold uppercase px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-950">🥣 Water</span>
+                <span class="text-xs font-semibold text-slate-600">${escapeHTML(formatDisplayDateTime(water.dateTime))}</span>
+              </div>
+              <div class="text-base font-extrabold text-slateink-900 mt-1">${Number(water.amountMl) || 0} ml</div>
+              ${water.notes ? `<p class="mt-1.5 text-xs text-slate-700 bg-cream-100 px-2.5 py-1.5 rounded-xl border border-cream-200 break-words">${escapeHTML(water.notes)}</p>` : ''}
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button onclick="openLogModal('water', '${water.id}')" aria-label="Edit water" class="min-w-[40px] min-h-[40px] rounded-xl bg-cream-100 hover:bg-cream-200 flex items-center justify-center text-sm">✏️</button>
+              <button onclick="deleteWaterLog('${water.id}')" aria-label="Delete water" class="min-w-[40px] min-h-[40px] rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 flex items-center justify-center text-sm">🗑️</button>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    /*************************************************************************
+     * 7. HEALTH RECORDS & REMINDERS VIEW (VACCINATIONS, VET VISITS, ETC.)
+     *************************************************************************/
+    function renderHealthView() {
+      const reminders = getHealthReminders();
+      const filteredRecords = appState.healthRecords
+        .filter(r => healthSubFilter === 'all' || r.type === healthSubFilter)
+        .sort((a, b) => new Date(b.dateTime || b.date || 0) - new Date(a.dateTime || a.date || 0));
+
+      const vaccineCount = appState.healthRecords.filter(r => r.type === 'vaccination').length;
+      const vetCount = appState.healthRecords.filter(r => r.type === 'vet').length;
+
+      return `
+        <!-- VACCINATION & VET VISIT PRIMARY CONTROLS -->
+        <section class="bg-cream-50 rounded-3xl p-4 border border-cream-200 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-bold text-slateink-900">Health & Vet Records</h2>
+              <p class="text-xs text-slate-600">${vaccineCount} vaccination${vaccineCount === 1 ? '' : 's'} • ${vetCount} vet visit${vetCount === 1 ? '' : 's'}</p>
+            </div>
+            <button onclick="openHealthModal(null, 'weight')" class="min-h-[44px] px-3 py-2 rounded-2xl bg-cream-200 hover:bg-cream-300 text-slateink-900 font-bold text-xs shrink-0">
+              ⚖️ + Weight
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <button onclick="openHealthModal(null, 'vaccination')" class="tap-card min-h-[54px] px-3 py-2.5 rounded-2xl bg-terracotta-600 hover:bg-terracotta-700 text-white font-bold text-sm flex items-center justify-center gap-2">
+              <span aria-hidden="true" class="text-lg">💉</span>
+              <span>+ Add Vaccination</span>
+            </button>
+            <button onclick="openHealthModal(null, 'vet')" class="tap-card min-h-[54px] px-3 py-2.5 rounded-2xl bg-indigo-700 hover:bg-indigo-800 text-white font-bold text-sm flex items-center justify-center gap-2">
+              <span aria-hidden="true" class="text-lg">🩺</span>
+              <span>+ Add Vet Visit</span>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <button onclick="openHealthModal(null, 'medication')" class="min-h-[44px] px-2 py-1.5 rounded-xl bg-cream-100 hover:bg-cream-200 border border-cream-300 text-xs font-bold text-slateink-900">
+              💊 + Medication
+            </button>
+            <button onclick="openHealthModal(null, 'prevention')" class="min-h-[44px] px-2 py-1.5 rounded-xl bg-cream-100 hover:bg-cream-200 border border-cream-300 text-xs font-bold text-slateink-900">
+              🛡️ + Flea/Tick
+            </button>
+            <button onclick="openHealthModal(null, 'note')" class="min-h-[44px] px-2 py-1.5 rounded-xl bg-cream-100 hover:bg-cream-200 border border-cream-300 text-xs font-bold text-slateink-900">
+              📋 + Health Note
+            </button>
+          </div>
+
+          <div class="p-3 rounded-2xl bg-cream-100 border border-cream-300 text-xs text-slate-700">
+            <strong>Record-Keeping Only:</strong> Stores personal vaccination, vet visit, medication, and weight records. Not a veterinary diagnosis or medical advice.
+          </div>
+        </section>
+
+        <!-- ACTIVE REMINDERS -->
+        ${reminders.length > 0 ? `
+          <section class="bg-cream-50 rounded-3xl p-4 border border-cream-200 space-y-2.5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-600">Reminders (${reminders.length})</h3>
+            <div class="space-y-2">
+              ${reminders.map(r => `
+                <div class="p-3 rounded-2xl border space-y-2 ${r.isOverdue ? 'bg-rose-50 border-rose-300' : r.isDueSoon ? 'bg-amber-50 border-amber-300' : 'bg-cream-100/80 border-cream-300'}">
+                  <div onclick="openHealthModal('${r.id}')" class="cursor-pointer flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="text-sm font-bold text-slateink-900 truncate">${escapeHTML(r.title)}</div>
+                      <div class="text-xs text-slate-700">Due ${formatDisplayDate(r.date)}${r.clinic ? ` • ${escapeHTML(r.clinic)}` : ''}</div>
+                    </div>
+                    <span class="shrink-0 text-xs font-bold px-2.5 py-1 rounded-full ${r.isOverdue ? 'bg-rose-700 text-white' : r.isDueSoon ? 'bg-amber-200 text-amber-950' : 'bg-emerald-100 text-emerald-950'}">
+                      ${r.isOverdue ? `Overdue ${Math.abs(r.daysDiff)}d` : r.daysDiff === 0 ? 'Today' : `In ${r.daysDiff}d`}
+                    </span>
+                  </div>
+                  <div class="flex items-center gap-2 pt-1 border-t border-black/10">
+                    <button onclick="logNextFromReminder('${r.id}')" class="min-h-[38px] px-3 py-1 rounded-xl bg-white hover:bg-cream-100 border border-cream-300 text-xs font-bold text-slateink-900">
+                      ✓ Log Next / Renew
+                    </button>
+                    <button onclick="markReminderDone('${r.id}')" class="min-h-[38px] px-3 py-1 rounded-xl bg-white/80 hover:bg-white border border-cream-300 text-xs font-semibold text-slate-700">
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+        ` : ''}
+
+        <!-- FILTER PILLS -->
+        <div class="flex gap-2 overflow-x-auto pb-1">
+          <button onclick="setHealthFilter('all')" class="min-h-[44px] px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 border ${healthSubFilter === 'all' ? 'bg-terracotta-600 text-white border-terracotta-600' : 'bg-cream-50 text-slate-800 border-cream-300'}">
+            All (${appState.healthRecords.length})
+          </button>
+          ${HEALTH_TYPES.map(ht => {
+            const count = appState.healthRecords.filter(r => r.type === ht.id).length;
+            return `
+              <button onclick="setHealthFilter('${ht.id}')" class="min-h-[44px] px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 border ${healthSubFilter === ht.id ? 'bg-terracotta-600 text-white border-terracotta-600' : 'bg-cream-50 text-slate-800 border-cream-300'}">
+                ${ht.icon} ${ht.label} (${count})
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        <!-- RECORDS LIST -->
+        <div class="space-y-2.5">
+          ${filteredRecords.length === 0
+            ? emptyStateBox('🩺', 'No health records in this view', 'Use "+ Add Vaccination" or "+ Add Vet Visit" to add a record.')
+            : filteredRecords.map(renderHealthCard).join('')}
+        </div>
+      `;
+    }
+
+    function setHealthFilter(filterId) {
+      healthSubFilter = filterId;
+      renderCurrentTab();
+    }
+
+    function getStatusBadgeHtml(dateStr, isCompleted = false) {
+      if (isCompleted) {
+        return `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-900">Completed</span>`;
+      }
+      if (!dateStr) return '';
+      const diff = daysDifferenceFromToday(dateStr);
+      if (diff === null) return '';
+      if (diff < 0) {
+        return `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-950 border border-rose-300">Overdue (${Math.abs(diff)}d)</span>`;
+      }
+      if (diff <= 14) {
+        return `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-950 border border-amber-300">${diff === 0 ? 'Due Today' : `Due Soon (${diff}d)`}</span>`;
+      }
+      return `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-950 border border-emerald-300">Upcoming</span>`;
+    }
+
+    function renderHealthCard(rec) {
+      const meta = HEALTH_TYPES.find(t => t.id === rec.type) || { icon: '📋', label: 'Record' };
+      let title = meta.label;
+      let subtitle = formatDisplayDate(rec.date);
+      let extraLines = [];
+      let statusBadge = '';
+
+      if (rec.type === 'vaccination') {
+        title = rec.vaccineName || 'Vaccination';
+        if (rec.clinic) extraLines.push(`Clinic / Vet: ${rec.clinic}`);
+        if (rec.batchLot) extraLines.push(`Batch / Lot #: ${rec.batchLot}`);
+        if (rec.nextDueDate) {
+          extraLines.push(`Next booster due: ${formatDisplayDate(rec.nextDueDate)}`);
+          statusBadge = getStatusBadgeHtml(rec.nextDueDate, rec.reminderCompleted);
+        } else {
+          statusBadge = `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-950">Recorded</span>`;
+        }
+      } else if (rec.type === 'vet') {
+        title = rec.reason || 'Vet Visit';
+        subtitle = rec.dateTime ? formatDisplayDateTime(rec.dateTime) : formatDisplayDate(rec.date);
+        if (rec.clinic) extraLines.push(`Clinic / Vet: ${rec.clinic}`);
+        if (rec.visitWeightKg) extraLines.push(`Weight at visit: ${rec.visitWeightKg} kg`);
+        if (rec.followUpDate) {
+          extraLines.push(`Follow-up due: ${formatDisplayDate(rec.followUpDate)}`);
+          statusBadge = getStatusBadgeHtml(rec.followUpDate, rec.reminderCompleted);
+        } else {
+          statusBadge = `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-950">Completed</span>`;
+        }
+      } else if (rec.type === 'medication') {
+        title = rec.medName || 'Medication';
+        if (rec.dose) extraLines.push(`Dose: ${rec.dose}`);
+        if (rec.startDate || rec.endDate) {
+          extraLines.push(`Dates: ${formatDisplayDate(rec.startDate) || '—'} to ${formatDisplayDate(rec.endDate) || 'Ongoing'}`);
+        }
+      } else if (rec.type === 'prevention') {
+        title = rec.product || 'Flea / Tick / Worm';
+        if (rec.nextDueDate) {
+          extraLines.push(`Next due: ${formatDisplayDate(rec.nextDueDate)}`);
+          statusBadge = getStatusBadgeHtml(rec.nextDueDate, rec.reminderCompleted);
+        }
+      } else if (rec.type === 'weight') {
+        title = `Weight: ${rec.weightKg} kg`;
+      } else if (rec.type === 'note') {
+        title = rec.title || 'General Health Note';
+      }
+
+      return `
+        <article class="bg-cream-50 rounded-2xl p-3.5 border border-cream-200">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-start gap-2.5 min-w-0">
+              <span aria-hidden="true" class="w-9 h-9 rounded-xl bg-cream-100 border border-cream-300 flex items-center justify-center text-base shrink-0 mt-0.5">${meta.icon}</span>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-[11px] font-bold uppercase px-2 py-0.5 rounded-full bg-cream-200 text-slate-900">${escapeHTML(meta.label)}</span>
+                  ${statusBadge}
+                  <span class="text-xs font-semibold text-slate-600">${escapeHTML(subtitle)}</span>
+                </div>
+                <h3 class="text-sm font-bold text-slateink-900 mt-1 break-words">${escapeHTML(title)}</h3>
+                ${extraLines.map(line => `<div class="text-xs font-medium text-slate-700 mt-0.5">${escapeHTML(line)}</div>`).join('')}
+                ${rec.notes ? `<p class="text-xs text-slate-700 mt-1.5 bg-cream-100 px-2.5 py-1.5 rounded-xl border border-cream-200 break-words">${escapeHTML(rec.notes)}</p>` : ''}
+              </div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button onclick="openHealthModal('${rec.id}')" aria-label="Edit record" class="min-w-[40px] min-h-[40px] rounded-xl bg-cream-100 hover:bg-cream-200 flex items-center justify-center text-sm">✏️</button>
+              <button onclick="deleteHealthRecord('${rec.id}')" aria-label="Delete record" class="min-w-[40px] min-h-[40px] rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 flex items-center justify-center text-sm">🗑️</button>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    async function markReminderDone(recId) {
+      const rec = appState.healthRecords.find(r => r.id === recId);
+      if (!rec) return;
+      rec.reminderCompleted = true;
+      await saveState();
+      renderCurrentTab();
+      showToast('Reminder dismissed', 'info');
+    }
+
+    async function logNextFromReminder(recId) {
+      const rec = appState.healthRecords.find(r => r.id === recId);
+      if (!rec) return;
+      rec.reminderCompleted = true;
+      await saveState();
+
+      if (rec.type === 'vaccination') {
+        openHealthModal(null, 'vaccination', {
+          vaccineName: rec.vaccineName || '',
+          clinic: rec.clinic || appState.profile.vetClinic || '',
+          nextDueDate: addOffsetToDateStr(getTodayDateString(), { years: 1 })
+        });
+      } else if (rec.type === 'vet') {
+        openHealthModal(null, 'vet', {
+          reason: rec.reason ? `Follow-up: ${rec.reason}` : 'Follow-up',
+          clinic: rec.clinic || appState.profile.vetClinic || ''
+        });
+      } else if (rec.type === 'prevention') {
+        openHealthModal(null, 'prevention', {
+          product: rec.product || '',
+          nextDueDate: addOffsetToDateStr(getTodayDateString(), { days: 30 })
+        });
+      } else {
+        openHealthModal(null, rec.type);
+      }
+    }
+
+    /*************************************************************************
+     * 8. HISTORY & SUMMARIES VIEW
+     *************************************************************************/
+    function renderHistoryView() {
+      const allEvents = getAllEventsFlat().filter(ev => {
+        if (historyCategoryFilter !== 'all' && ev.category !== historyCategoryFilter) return false;
+        if (historyStartDate && ev.dateStr < historyStartDate) return false;
+        if (historyEndDate && ev.dateStr > historyEndDate) return false;
+        return true;
+      });
+
+      // 7-day pee & poo daily counts summary
+      const last7Days = [];
+      for (let i = 6; i >= 0; i--) {
+        const dStr = addOffsetToDateStr(getTodayDateString(), { days: -i });
+        const peeCnt = appState.toiletingLogs.filter(x => x.kind === 'pee' && (x.dateTime || '').startsWith(dStr)).length;
+        const pooCnt = appState.toiletingLogs.filter(x => x.kind === 'poo' && (x.dateTime || '').startsWith(dStr)).length;
+        last7Days.push({ dStr, peeCnt, pooCnt });
+      }
+
+      // Weight records summary (first vs latest vs diff)
+      const weightRecs = appState.healthRecords
+        .filter(r => r.type === 'weight' && !Number.isNaN(Number(r.weightKg)))
+        .sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
+
+      let weightSummaryHtml = `<p class="text-xs text-slate-600">No weight records logged yet.</p>`;
+      if (weightRecs.length === 1) {
+        weightSummaryHtml = `<p class="text-xs font-semibold text-slateink-900">Latest weight: <strong>${Number(weightRecs[0].weightKg).toFixed(2)} kg</strong> (${formatDisplayDate(weightRecs[0].date)})</p>`;
+      } else if (weightRecs.length > 1) {
+        const firstW = Number(weightRecs[0].weightKg);
+        const lastW = Number(weightRecs[weightRecs.length - 1].weightKg);
+        const diffW = lastW - firstW;
+        const sign = diffW > 0 ? '+' : '';
+        weightSummaryHtml = `
+          <div class="text-xs text-slate-800 space-y-1">
+            <div>Earliest (${formatDisplayDate(weightRecs[0].date)}): <strong>${firstW.toFixed(2)} kg</strong></div>
+            <div>Latest (${formatDisplayDate(weightRecs[weightRecs.length - 1].date)}): <strong>${lastW.toFixed(2)} kg</strong></div>
+            <div>Difference: <strong>${sign}${diffW.toFixed(2)} kg</strong> across ${weightRecs.length} logs (raw numbers only; consult your vet for guidance).</div>
+          </div>
+        `;
+      }
+
+      const categories = [
+        { id: 'all', label: 'All' },
+        { id: 'pee', label: '💧 Pee' },
+        { id: 'poo', label: '💩 Poo' },
+        { id: 'meal', label: '🍽️ Food' },
+        { id: 'water', label: '🥣 Water' },
+        { id: 'health', label: '🩺 Health' },
+        { id: 'weight', label: '⚖️ Weight' }
+      ];
+
+      return `
+        <!-- FILTERS -->
+        <section class="bg-cream-50 rounded-3xl p-4 border border-cream-200 space-y-3">
+          <h2 class="text-lg font-bold text-slateink-900">History & Summaries</h2>
+
+          <div class="flex gap-1.5 overflow-x-auto pb-1">
+            ${categories.map(c => `
+              <button onclick="setHistoryCategory('${c.id}')" class="min-h-[42px] px-3 py-1.5 rounded-full text-xs font-bold shrink-0 border ${historyCategoryFilter === c.id ? 'bg-terracotta-600 text-white border-terracotta-600' : 'bg-cream-100 text-slate-800 border-cream-300'}">
+                ${c.label}
+              </button>
+            `).join('')}
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">From Date</label>
+              <input type="date" value="${historyStartDate}" onchange="setHistoryDateRange(this.value, historyEndDate)" class="w-full min-h-[44px] px-2.5 rounded-xl border border-cream-300 bg-white text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">To Date</label>
+              <input type="date" value="${historyEndDate}" onchange="setHistoryDateRange(historyStartDate, this.value)" class="w-full min-h-[44px] px-2.5 rounded-xl border border-cream-300 bg-white text-xs" />
+            </div>
+          </div>
+          ${(historyStartDate || historyEndDate || historyCategoryFilter !== 'all') ? `
+            <button onclick="clearHistoryFilters()" class="min-h-[38px] px-3 py-1 rounded-xl bg-cream-200 text-xs font-bold text-slateink-900">Reset Filters</button>
+          ` : ''}
+        </section>
+
+        <!-- SIMPLE SUMMARIES (NON-DIAGNOSTIC) -->
+        <section class="bg-cream-50 rounded-3xl p-4 border border-cream-200 space-y-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-600">7-Day Pee & Poo Counts</h3>
+          <div class="grid grid-cols-7 gap-1 text-center">
+            ${last7Days.map(d => {
+              const shortLabel = formatDisplayDate(d.dStr).replace(/, \d{4}/, '');
+              return `
+                <div class="p-1.5 rounded-xl bg-cream-100 border border-cream-200">
+                  <div class="text-[10px] font-bold text-slate-600 truncate">${escapeHTML(shortLabel)}</div>
+                  <div class="text-xs font-extrabold text-amber-900 mt-1">💧${d.peeCnt}</div>
+                  <div class="text-xs font-extrabold text-orange-900">💩${d.pooCnt}</div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="pt-2 border-t border-cream-200">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Weight Log Summary</h3>
+            ${weightSummaryHtml}
+          </div>
+        </section>
+
+        <!-- CHRONOLOGICAL EVENTS -->
+        <section class="space-y-2.5">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-600 px-1">Matching Events (${allEvents.length})</div>
+          ${allEvents.length === 0
+            ? emptyStateBox('📊', 'No matching events', 'Try clearing filters or logging a new entry.')
+            : allEvents.map(ev => renderUnifiedEventRow(ev)).join('')}
+        </section>
+      `;
+    }
+
+    function setHistoryCategory(cat) {
+      historyCategoryFilter = cat;
+      renderCurrentTab();
+    }
+
+    function setHistoryDateRange(start, end) {
+      historyStartDate = start || '';
+      historyEndDate = end || '';
+      renderCurrentTab();
+    }
+
+    function clearHistoryFilters() {
+      historyCategoryFilter = 'all';
+      historyStartDate = '';
+      historyEndDate = '';
+      renderCurrentTab();
+    }
+
+    /*************************************************************************
+     * 9. CAT PROFILE, BACKUP/RESTORE & PWA FILES VIEW
+     *************************************************************************/
+    function renderProfileAndDataView() {
+      const p = appState.profile;
+      const totalItems =
+        appState.toiletingLogs.length +
+        appState.mealLogs.length +
+        appState.waterLogs.length +
+        appState.healthRecords.length;
+
+      return `
+        <!-- CAT PROFILE FORM -->
+        <section class="bg-cream-50 rounded-3xl p-4 border border-cream-200 space-y-3.5">
+          <h2 class="text-lg font-bold text-slateink-900">Cat Profile & Important Dates</h2>
+
+          <div class="flex items-center gap-3.5">
+            <div class="w-16 h-16 rounded-2xl bg-terracotta-100 border border-terracotta-200 flex items-center justify-center overflow-hidden shrink-0">
+              ${p.photo
+                ? `<img src="${p.photo}" alt="Cat photo" class="w-full h-full object-cover" />`
+                : `<span aria-hidden="true" class="text-3xl">🐱</span>`}
+            </div>
+            <div class="space-y-1.5">
+              <label class="inline-flex items-center justify-center min-h-[42px] px-3.5 py-2 rounded-xl bg-cream-200 hover:bg-cream-300 text-xs font-bold text-slateink-900 cursor-pointer">
+                <span>Upload Photo</span>
+                <input type="file" accept="image/*" onchange="handleProfilePhotoUpload(event)" class="hidden" />
+              </label>
+              ${p.photo ? `
+                <button type="button" onclick="clearProfilePhoto()" class="block text-xs font-bold text-rose-700 underline">Remove photo</button>
+              ` : ''}
+            </div>
+          </div>
+
+          <form onsubmit="saveCatProfile(event)" class="space-y-3">
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Cat's Name *</label>
+              <input type="text" id="pf-name" required value="${escapeHTML(p.name)}" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white font-semibold" />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Birthday (or Est.)</label>
+                <input type="date" id="pf-birthday" value="${escapeHTML(p.birthday)}" class="w-full min-h-[48px] px-3 rounded-2xl border border-cream-300 bg-white" />
+                <label class="inline-flex items-center gap-2 mt-1.5 text-xs font-medium text-slate-700 cursor-pointer">
+                  <input type="checkbox" id="pf-bday-est" ${p.birthdayIsEstimate ? 'checked' : ''} class="w-4 h-4 rounded" />
+                  <span>Estimated birthday</span>
+                </label>
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Adoption Date</label>
+                <input type="date" id="pf-adoption" value="${escapeHTML(p.adoptionDate)}" class="w-full min-h-[48px] px-3 rounded-2xl border border-cream-300 bg-white" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Sex</label>
+                <input type="text" id="pf-sex" value="${escapeHTML(p.sex)}" placeholder="e.g., Female (Spayed)" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Breed (Optional)</label>
+                <input type="text" id="pf-breed" value="${escapeHTML(p.breed)}" placeholder="e.g., Domestic Shorthair" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Microchip Number (Optional)</label>
+              <input type="text" id="pf-microchip" value="${escapeHTML(p.microchip)}" placeholder="Microchip ID" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white font-mono" />
+            </div>
+
+            <div class="pt-2 border-t border-cream-200 space-y-3">
+              <div class="text-xs font-bold uppercase text-slate-600">Vet / Clinic Contact Details</div>
+              <input type="text" id="pf-vet-clinic" value="${escapeHTML(p.vetClinic)}" placeholder="Clinic / Vet Name" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white" />
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input type="tel" id="pf-vet-phone" value="${escapeHTML(p.vetPhone)}" placeholder="Clinic Phone" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white" />
+                <input type="text" id="pf-vet-address" value="${escapeHTML(p.vetAddress)}" placeholder="Clinic Address" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">General Notes</label>
+              <textarea id="pf-notes" rows="2" placeholder="Litter box preferences, quirks, routines..." class="w-full p-3 rounded-2xl border border-cream-300 bg-white">${escapeHTML(p.notes)}</textarea>
+            </div>
+
+            <button type="submit" class="w-full min-h-[50px] rounded-2xl bg-terracotta-600 hover:bg-terracotta-700 text-white font-bold text-sm">
+              Save Cat Profile
+            </button>
+          </form>
+        </section>
+
+        <!-- STORAGE, PRIVACY & BACKUP / RESTORE -->
+        <section class="bg-cream-50 rounded-3xl p-4 border border-cream-200 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-bold text-slateink-900">Storage, Backup & Privacy</h2>
+            <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-cream-200 text-slate-900">${totalItems} records</span>
+          </div>
+
+          <div class="p-3 rounded-2xl bg-cream-100 border border-cream-300 text-xs text-slate-700 space-y-1.5">
+            <p><strong>On-Device Only:</strong> Data is stored locally in IndexedDB and a browser localStorage mirror on this device. Nothing is sent to external servers or cloud accounts.</p>
+            <p><strong>Backup Reminder:</strong> Clearing Safari website data, removing the app, or switching iPhones can erase local data. Export a JSON backup regularly to Files or iCloud Drive.</p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button onclick="exportJsonBackup()" class="min-h-[48px] px-3.5 py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs">
+              ⬇️ Export Backup (JSON)
+            </button>
+
+            <label class="min-h-[48px] px-3.5 py-2.5 rounded-2xl bg-indigo-700 hover:bg-indigo-800 text-white font-bold text-xs flex items-center justify-center cursor-pointer">
+              <span>⬆️ Import Backup (JSON)</span>
+              <input type="file" accept=".json,application/json" onchange="importJsonBackup(event)" class="hidden" />
+            </label>
+          </div>
+
+          <button onclick="exportLogsCsv()" class="w-full min-h-[48px] px-3.5 py-2.5 rounded-2xl bg-cream-200 hover:bg-cream-300 text-slateink-900 font-bold text-xs">
+            📄 Export Logs Spreadsheet (CSV)
+          </button>
+
+          <div class="pt-2 border-t border-cream-200">
+            <button onclick="openDeleteAllConfirmation()" class="w-full min-h-[48px] px-3.5 py-2.5 rounded-2xl bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-800 font-bold text-xs">
+              🗑️ Delete All Data...
+            </button>
+          </div>
+        </section>
+
+        <!-- PWA FILES GENERATOR (MANIFEST, SERVICE WORKER, ICONS) -->
+        <section class="bg-cream-50 rounded-3xl p-4 border border-cream-200 space-y-3">
+          <h2 class="text-lg font-bold text-slateink-900">iPhone PWA Hosting Files</h2>
+          <p class="text-xs text-slate-700">
+            To install on your iPhone Home Screen from Safari with offline caching, host <code>index.html</code> alongside <code>manifest.webmanifest</code>, <code>sw.js</code>, <code>icon-192.png</code>, and <code>icon-512.png</code> over HTTPS.
+          </p>
+          <button onclick="downloadPwaBundleFiles()" class="w-full min-h-[50px] px-4 py-2.5 rounded-2xl bg-terracotta-600 hover:bg-terracotta-700 text-white font-bold text-sm">
+            📦 Download PWA Files (manifest, sw.js, icons)
+          </button>
+        </section>
+      `;
+    }
+
+    async function handleProfilePhotoUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      try {
+        const dataUrl = await compressImageFile(file, 480, 0.78);
+        appState.profile.photo = dataUrl;
+        await saveState();
+        renderCurrentTab();
+        showToast('Cat photo updated');
+      } catch (err) {
+        showErrorBanner(err.message || 'Could not process image');
+      }
+    }
+
+    async function clearProfilePhoto() {
+      appState.profile.photo = '';
+      await saveState();
+      renderCurrentTab();
+      showToast('Photo removed', 'info');
+    }
+
+    async function saveCatProfile(e) {
+      e.preventDefault();
+      appState.profile = {
+        ...appState.profile,
+        name: document.getElementById('pf-name').value.trim() || 'My Cat',
+        birthday: document.getElementById('pf-birthday').value,
+        birthdayIsEstimate: document.getElementById('pf-bday-est').checked,
+        adoptionDate: document.getElementById('pf-adoption').value,
+        sex: document.getElementById('pf-sex').value.trim(),
+        breed: document.getElementById('pf-breed').value.trim(),
+        microchip: document.getElementById('pf-microchip').value.trim(),
+        vetClinic: document.getElementById('pf-vet-clinic').value.trim(),
+        vetPhone: document.getElementById('pf-vet-phone').value.trim(),
+        vetAddress: document.getElementById('pf-vet-address').value.trim(),
+        notes: document.getElementById('pf-notes').value.trim()
+      };
+      await saveState();
+      updateHeaderAndBadges();
+      showToast('Cat profile saved');
+    }
+
+    /*************************************************************************
+     * 10. MODALS & LOGGING FORMS (PEE, POO, MEAL, WATER, HEALTH)
+     *************************************************************************/
+    function openModal(title, bodyHtml) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').innerHTML = bodyHtml;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('modal-backdrop').classList.add('hidden');
+      document.getElementById('modal-body').innerHTML = '';
+      tempUploadedPhoto = '';
+    }
+
+    function closeModalOnBackdrop(e) {
+      if (e.target && e.target.id === 'modal-backdrop') {
+        closeModal();
+      }
+    }
+
+    function openQuickActionSheet() {
+      openModal('Quick Log', `
+        <div class="space-y-3">
+          <div class="grid grid-cols-2 gap-2.5">
+            <button onclick="openLogModal('pee')" class="min-h-[68px] p-3 rounded-2xl bg-amber-50 border-2 border-amber-200 flex flex-col items-center justify-center font-bold text-slateink-900">
+              <span aria-hidden="true" class="text-2xl">💧</span>
+              <span>Log Pee</span>
+            </button>
+            <button onclick="openLogModal('poo')" class="min-h-[68px] p-3 rounded-2xl bg-orange-50 border-2 border-orange-200 flex flex-col items-center justify-center font-bold text-slateink-900">
+              <span aria-hidden="true" class="text-2xl">💩</span>
+              <span>Log Poo</span>
+            </button>
+            <button onclick="openLogModal('meal')" class="min-h-[68px] p-3 rounded-2xl bg-emerald-50 border-2 border-emerald-200 flex flex-col items-center justify-center font-bold text-slateink-900">
+              <span aria-hidden="true" class="text-2xl">🍽️</span>
+              <span>Log Meal</span>
+            </button>
+            <button onclick="openLogModal('water')" class="min-h-[68px] p-3 rounded-2xl bg-sky-50 border-2 border-sky-200 flex flex-col items-center justify-center font-bold text-slateink-900">
+              <span aria-hidden="true" class="text-2xl">🥣</span>
+              <span>Log Water</span>
+            </button>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button onclick="openHealthModal(null, 'vaccination')" class="min-h-[56px] p-3 rounded-2xl bg-terracotta-50 border-2 border-terracotta-200 font-bold text-sm text-terracotta-900 flex items-center justify-center gap-2">
+              <span aria-hidden="true">💉</span>
+              <span>+ Vaccination</span>
+            </button>
+            <button onclick="openHealthModal(null, 'vet')" class="min-h-[56px] p-3 rounded-2xl bg-indigo-50 border-2 border-indigo-200 font-bold text-sm text-indigo-950 flex items-center justify-center gap-2">
+              <span aria-hidden="true">🩺</span>
+              <span>+ Vet Visit</span>
+            </button>
+          </div>
+          <button onclick="openHealthModal(null, 'weight')" class="w-full min-h-[48px] p-3 rounded-2xl bg-cream-100 border border-cream-300 font-bold text-xs text-slateink-900">
+            ⚖️ Log Weight / Other Health Record
+          </button>
+        </div>
+      `);
+    }
+
+    function openLogModal(kind, editId = null) {
+      tempUploadedPhoto = '';
+
+      if (kind === 'pee' || kind === 'poo') {
+        const existing = editId ? appState.toiletingLogs.find(x => x.id === editId) : null;
+        tempUploadedPhoto = existing && existing.photo ? existing.photo : '';
+        const dtVal = existing ? getLocalDateTimeInputValue(existing.dateTime) : getLocalDateTimeInputValue();
+
+        if (kind === 'pee') {
+          const selectedSize = existing ? existing.clumpSize : 'Walnut';
+          openModal(existing ? 'Edit Pee Entry' : 'Log Pee', `
+            <form onsubmit="savePeeLog(event, '${editId || ''}')" class="space-y-4">
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Date & Time</label>
+                <input type="datetime-local" id="pee-dt" required value="${dtVal}" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1.5">Clump Size</label>
+                <div class="grid grid-cols-2 gap-2">
+                  ${PEE_SIZES.map(s => `
+                    <label class="cursor-pointer">
+                      <input type="radio" name="pee-size" value="${s.id}" ${selectedSize === s.id ? 'checked' : ''} class="peer sr-only" />
+                      <div class="min-h-[54px] p-2.5 rounded-2xl border-2 border-cream-300 bg-white peer-checked:border-amber-600 peer-checked:bg-amber-50">
+                        <div class="text-sm font-bold text-slateink-900">${escapeHTML(s.label)}</div>
+                        <div class="text-[11px] text-slate-600">${escapeHTML(s.desc)}</div>
+                      </div>
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Notes (Optional)</label>
+                <textarea id="pee-notes" rows="2" placeholder="Any observations..." class="w-full p-3 rounded-2xl border border-cream-300 bg-white">${escapeHTML(existing ? existing.notes : '')}</textarea>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Photo (Optional)</label>
+                <input type="file" accept="image/*" onchange="handleModalPhotoChange(event)" class="block w-full text-xs text-slate-700" />
+                <div id="modal-photo-preview" class="mt-2">${tempUploadedPhoto ? `<img src="${tempUploadedPhoto}" alt="Preview" class="h-28 rounded-xl object-cover border border-cream-300" />` : ''}</div>
+              </div>
+
+              <button type="submit" class="w-full min-h-[52px] rounded-2xl bg-terracotta-600 hover:bg-terracotta-700 text-white font-bold text-base">
+                ${existing ? 'Update Pee Log' : 'Save Pee Log'}
+              </button>
+            </form>
+          `);
+        } else {
+          const selSize = existing ? existing.pooSize : 'Normal';
+          const selCons = existing ? existing.consistency : 'Normal';
+          const selCol = existing ? existing.colour : 'Brown';
+          const selColOther = existing ? existing.colourOther : '';
+
+          openModal(existing ? 'Edit Poo Entry' : 'Log Poo', `
+            <form onsubmit="savePooLog(event, '${editId || ''}')" class="space-y-4">
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Date & Time</label>
+                <input type="datetime-local" id="poo-dt" required value="${dtVal}" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1.5">Size</label>
+                <div class="grid grid-cols-3 gap-2">
+                  ${POO_SIZES.map(sz => `
+                    <label class="cursor-pointer">
+                      <input type="radio" name="poo-size" value="${sz}" ${selSize === sz ? 'checked' : ''} class="peer sr-only" />
+                      <div class="min-h-[48px] flex items-center justify-center rounded-2xl border-2 border-cream-300 bg-white peer-checked:border-orange-600 peer-checked:bg-orange-50 text-sm font-bold text-slateink-900">
+                        ${escapeHTML(sz)}
+                      </div>
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Consistency</label>
+                <select id="poo-consistency" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white font-semibold">
+                  ${POO_CONSISTENCIES.map(c => `<option value="${c}" ${selCons === c ? 'selected' : ''}>${escapeHTML(c)}</option>`).join('')}
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1.5">Colour</label>
+                <div class="grid grid-cols-2 gap-2">
+                  ${POO_COLOURS.map(col => `
+                    <label class="cursor-pointer">
+                      <input type="radio" name="poo-colour" value="${col.id}" onchange="togglePooColourOther()" ${selCol === col.id ? 'checked' : ''} class="peer sr-only" />
+                      <div class="min-h-[46px] px-3 py-2 rounded-2xl border-2 border-cream-300 bg-white peer-checked:border-slate-900 peer-checked:bg-cream-100 flex items-center gap-2 text-xs font-bold text-slateink-900">
+                        <span aria-hidden="true" class="w-4 h-4 rounded-full border border-black/20 shrink-0" style="background:${col.swatch}"></span>
+                        <span class="truncate">${escapeHTML(col.id)}</span>
+                      </div>
+                    </label>
+                  `).join('')}
+                </div>
+                <input type="text" id="poo-colour-other" value="${escapeHTML(selColOther)}" placeholder="Describe colour..." class="${selCol === 'Other' ? '' : 'hidden'} mt-2 w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Notes (Optional)</label>
+                <textarea id="poo-notes" rows="2" placeholder="Any observations..." class="w-full p-3 rounded-2xl border border-cream-300 bg-white">${escapeHTML(existing ? existing.notes : '')}</textarea>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Photo (Optional)</label>
+                <input type="file" accept="image/*" onchange="handleModalPhotoChange(event)" class="block w-full text-xs text-slate-700" />
+                <div id="modal-photo-preview" class="mt-2">${tempUploadedPhoto ? `<img src="${tempUploadedPhoto}" alt="Preview" class="h-28 rounded-xl object-cover border border-cream-300" />` : ''}</div>
+              </div>
+
+              <button type="submit" class="w-full min-h-[52px] rounded-2xl bg-terracotta-600 hover:bg-terracotta-700 text-white font-bold text-base">
+                ${existing ? 'Update Poo Log' : 'Save Poo Log'}
+              </button>
+            </form>
+          `);
+        }
+        return;
+      }
+
+      if (kind === 'meal') {
+        const existing = editId ? appState.mealLogs.find(x => x.id === editId) : null;
+        const dtVal = existing ? getLocalDateTimeInputValue(existing.dateTime) : getLocalDateTimeInputValue();
+
+        openModal(existing ? 'Edit Meal' : 'Log Meal', `
+          <form onsubmit="saveMealLog(event, '${editId || ''}')" class="space-y-4">
+            ${appState.savedFoods.length > 0 ? `
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1.5">Saved Foods (1-Tap Fill)</label>
+                <div class="flex gap-1.5 overflow-x-auto pb-1">
+                  ${appState.savedFoods.map(sf => `
+                    <button type="button" onclick="applySavedFoodPreset('${sf.id}')" class="min-h-[40px] px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold text-emerald-950 shrink-0">
+                      ${escapeHTML(sf.name)}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Date & Time</label>
+              <input type="datetime-local" id="meal-dt" required value="${dtVal}" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Food Name / Brand *</label>
+              <input type="text" id="meal-name" required value="${escapeHTML(existing ? existing.foodName : '')}" placeholder="e.g., Chicken Pate" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white font-semibold" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1.5">Food Type</label>
+              <div class="grid grid-cols-4 gap-1.5">
+                ${FOOD_TYPES.map(ft => `
+                  <label class="cursor-pointer">
+                    <input type="radio" name="meal-type" value="${ft}" ${(existing ? existing.foodType : 'Wet') === ft ? 'checked' : ''} class="peer sr-only" />
+                    <div class="min-h-[44px] flex items-center justify-center rounded-xl border-2 border-cream-300 bg-white peer-checked:border-emerald-600 peer-checked:bg-emerald-50 text-xs font-bold text-slateink-900">
+                      ${escapeHTML(ft)}
+                    </div>
+                  </label>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Amount Offered</label>
+                <input type="text" id="meal-offered" value="${escapeHTML(existing ? existing.amountOffered : '')}" placeholder="e.g., 85 g or 1/3 cup" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Amount Eaten</label>
+                <select id="meal-eaten" class="w-full min-h-[48px] px-3 rounded-2xl border border-cream-300 bg-white font-semibold">
+                  <option value="">— Select —</option>
+                  ${EATEN_OPTIONS.map(eo => `<option value="${eo}" ${(existing ? existing.amountEaten : '') === eo ? 'selected' : ''}>${escapeHTML(eo)}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+
+            <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+              <input type="checkbox" id="meal-save-preset" checked class="w-4 h-4 rounded" />
+              <span>Save to Saved Foods for quick reuse</span>
+            </label>
+
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Notes (Optional)</label>
+              <textarea id="meal-notes" rows="2" placeholder="Appetite, leftovers, etc." class="w-full p-3 rounded-2xl border border-cream-300 bg-white">${escapeHTML(existing ? existing.notes : '')}</textarea>
+            </div>
+
+            <button type="submit" class="w-full min-h-[52px] rounded-2xl bg-terracotta-600 hover:bg-terracotta-700 text-white font-bold text-base">
+              ${existing ? 'Update Meal' : 'Save Meal'}
+            </button>
+          </form>
+        `);
+        return;
+      }
+
+      if (kind === 'water') {
+        const existing = editId ? appState.waterLogs.find(x => x.id === editId) : null;
+        const dtVal = existing ? getLocalDateTimeInputValue(existing.dateTime) : getLocalDateTimeInputValue();
+
+        openModal(existing ? 'Edit Water Entry' : 'Log Water', `
+          <form onsubmit="saveWaterLog(event, '${editId || ''}')" class="space-y-4">
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Date & Time</label>
+              <input type="datetime-local" id="water-dt" required value="${dtVal}" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Amount (ml) *</label>
+              <input type="number" id="water-ml" required min="1" max="2000" step="1" value="${escapeHTML(existing ? existing.amountMl : '')}" placeholder="e.g., 50" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white font-bold text-lg" />
+              <div class="grid grid-cols-4 gap-2 mt-2">
+                ${[20, 50, 100, 150].map(amt => `
+                  <button type="button" onclick="document.getElementById('water-ml').value = ${amt}" class="min-h-[40px] rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-xs font-bold text-sky-950">
+                    +${amt} ml
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Notes (Optional)</label>
+              <textarea id="water-notes" rows="2" placeholder="Bowl refill, syringe, etc." class="w-full p-3 rounded-2xl border border-cream-300 bg-white">${escapeHTML(existing ? existing.notes : '')}</textarea>
+            </div>
+
+            <button type="submit" class="w-full min-h-[52px] rounded-2xl bg-terracotta-600 hover:bg-terracotta-700 text-white font-bold text-base">
+              ${existing ? 'Update Water Log' : 'Save Water Log'}
+            </button>
+          </form>
+        `);
+      }
+    }
+
+    function togglePooColourOther() {
+      const checked = document.querySelector('input[name="poo-colour"]:checked');
+      const otherInput = document.getElementById('poo-colour-other');
+      if (!otherInput) return;
+      if (checked && checked.value === 'Other') otherInput.classList.remove('hidden');
+      else otherInput.classList.add('hidden');
+    }
+
+    function applySavedFoodPreset(foodId) {
+      const sf = appState.savedFoods.find(f => f.id === foodId);
+      if (!sf) return;
+      const nameEl = document.getElementById('meal-name');
+      const offeredEl = document.getElementById('meal-offered');
+      if (nameEl) nameEl.value = sf.name;
+      if (offeredEl && sf.defaultOffered) offeredEl.value = sf.defaultOffered;
+      const radio = document.querySelector(`input[name="meal-type"][value="${sf.foodType}"]`);
+      if (radio) radio.checked = true;
+    }
+
+    async function handleModalPhotoChange(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      try {
+        tempUploadedPhoto = await compressImageFile(file, 640, 0.75);
+        const prev = document.getElementById('modal-photo-preview');
+        if (prev) {
+          prev.innerHTML = `<img src="${tempUploadedPhoto}" alt="Preview" class="h-28 rounded-xl object-cover border border-cream-300" />`;
+        }
+      } catch (err) {
+        showErrorBanner(err.message || 'Could not attach image');
+      }
+    }
+
+    function compressImageFile(file, maxDim = 640, quality = 0.75) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            try {
+              let w = img.width;
+              let h = img.height;
+              if (w > h && w > maxDim) {
+                h = Math.round((h * maxDim) / w);
+                w = maxDim;
+              } else if (h >= w && h > maxDim) {
+                w = Math.round((w * maxDim) / h);
+                h = maxDim;
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, w, h);
+              resolve(canvas.toDataURL('image/jpeg', quality));
+            } catch (err) {
+              reject(err);
+            }
+          };
+          img.onerror = () => reject(new Error('Invalid image file'));
+          img.src = e.target.result;
+        };
+        reader.onerror = () => reject(new Error('Failed to read file'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function savePeeLog(e, editId) {
+      e.preventDefault();
+      const dt = document.getElementById('pee-dt').value;
+      const sizeRadio = document.querySelector('input[name="pee-size"]:checked');
+      const clumpSize = sizeRadio ? sizeRadio.value : 'Walnut';
+      const notes = document.getElementById('pee-notes').value.trim();
+
+      if (editId) {
+        const idx = appState.toiletingLogs.findIndex(x => x.id === editId);
+        if (idx !== -1) {
+          appState.toiletingLogs[idx] = { ...appState.toiletingLogs[idx], kind: 'pee', dateTime: dt, clumpSize, notes, photo: tempUploadedPhoto };
+        }
+      } else {
+        appState.toiletingLogs.push({ id: uid('pee'), kind: 'pee', dateTime: dt, clumpSize, notes, photo: tempUploadedPhoto });
+      }
+
+      await saveState();
+      closeModal();
+      renderCurrentTab();
+      showToast(editId ? 'Pee entry updated' : 'Pee logged');
+    }
+
+    async function savePooLog(e, editId) {
+      e.preventDefault();
+      const dt = document.getElementById('poo-dt').value;
+      const sizeRadio = document.querySelector('input[name="poo-size"]:checked');
+      const pooSize = sizeRadio ? sizeRadio.value : 'Normal';
+      const consistency = document.getElementById('poo-consistency').value;
+      const colRadio = document.querySelector('input[name="poo-colour"]:checked');
+      const colour = colRadio ? colRadio.value : 'Brown';
+      const colourOther = colour === 'Other' ? document.getElementById('poo-colour-other').value.trim() : '';
+      const notes = document.getElementById('poo-notes').value.trim();
+
+      if (editId) {
+        const idx = appState.toiletingLogs.findIndex(x => x.id === editId);
+        if (idx !== -1) {
+          appState.toiletingLogs[idx] = { ...appState.toiletingLogs[idx], kind: 'poo', dateTime: dt, pooSize, consistency, colour, colourOther, notes, photo: tempUploadedPhoto };
+        }
+      } else {
+        appState.toiletingLogs.push({ id: uid('poo'), kind: 'poo', dateTime: dt, pooSize, consistency, colour, colourOther, notes, photo: tempUploadedPhoto });
+      }
+
+      await saveState();
+      closeModal();
+      renderCurrentTab();
+      showToast(editId ? 'Poo entry updated' : 'Poo logged');
+    }
+
+    async function deleteToiletingLog(id) {
+      appState.toiletingLogs = appState.toiletingLogs.filter(x => x.id !== id);
+      await saveState();
+      renderCurrentTab();
+      showToast('Entry deleted', 'info');
+    }
+
+    async function saveMealLog(e, editId) {
+      e.preventDefault();
+      const dt = document.getElementById('meal-dt').value;
+      const foodName = document.getElementById('meal-name').value.trim();
+      const typeRadio = document.querySelector('input[name="meal-type"]:checked');
+      const foodType = typeRadio ? typeRadio.value : 'Wet';
+      const amountOffered = document.getElementById('meal-offered').value.trim();
+      const amountEaten = document.getElementById('meal-eaten').value;
+      const savePreset = document.getElementById('meal-save-preset').checked;
+      const notes = document.getElementById('meal-notes').value.trim();
+
+      if (savePreset && foodName) {
+        const existingPreset = appState.savedFoods.find(f => f.name.toLowerCase() === foodName.toLowerCase());
+        if (existingPreset) {
+          existingPreset.foodType = foodType;
+          if (amountOffered) existingPreset.defaultOffered = amountOffered;
+        } else {
+          appState.savedFoods.unshift({ id: uid('food'), name: foodName, foodType, defaultOffered: amountOffered });
+        }
+      }
+
+      if (editId) {
+        const idx = appState.mealLogs.findIndex(x => x.id === editId);
+        if (idx !== -1) {
+          appState.mealLogs[idx] = { ...appState.mealLogs[idx], dateTime: dt, foodName, foodType, amountOffered, amountEaten, notes };
+        }
+      } else {
+        appState.mealLogs.push({ id: uid('meal'), dateTime: dt, foodName, foodType, amountOffered, amountEaten, notes });
+      }
+
+      await saveState();
+      closeModal();
+      renderCurrentTab();
+      showToast(editId ? 'Meal updated' : 'Meal logged');
+    }
+
+    async function deleteMealLog(id) {
+      appState.mealLogs = appState.mealLogs.filter(x => x.id !== id);
+      await saveState();
+      renderCurrentTab();
+      showToast('Meal deleted', 'info');
+    }
+
+    async function saveWaterLog(e, editId) {
+      e.preventDefault();
+      const dt = document.getElementById('water-dt').value;
+      const amountMl = Number(document.getElementById('water-ml').value) || 0;
+      const notes = document.getElementById('water-notes').value.trim();
+
+      if (editId) {
+        const idx = appState.waterLogs.findIndex(x => x.id === editId);
+        if (idx !== -1) {
+          appState.waterLogs[idx] = { ...appState.waterLogs[idx], dateTime: dt, amountMl, notes };
+        }
+      } else {
+        appState.waterLogs.push({ id: uid('water'), dateTime: dt, amountMl, notes });
+      }
+
+      await saveState();
+      closeModal();
+      renderCurrentTab();
+      showToast(editId ? 'Water updated' : 'Water logged');
+    }
+
+    async function deleteWaterLog(id) {
+      appState.waterLogs = appState.waterLogs.filter(x => x.id !== id);
+      await saveState();
+      renderCurrentTab();
+      showToast('Water entry deleted', 'info');
+    }
+
+    /*************************************************************************
+     * 11. HEALTH MODAL (VACCINATIONS, VET VISITS, MEDS, PREVENTION, WEIGHT, NOTES)
+     *************************************************************************/
+    function openHealthModal(editId = null, forcedType = null, prefillObj = null) {
+      const existing = editId ? appState.healthRecords.find(r => r.id === editId) : null;
+      const activeType = existing ? existing.type : (forcedType || 'vaccination');
+      _editingHealthRecord = existing || prefillObj || null;
+
+      const titleMap = {
+        vaccination: existing ? 'Edit Vaccination' : 'Log Vaccination',
+        vet: existing ? 'Edit Vet Visit' : 'Log Vet Visit',
+        medication: existing ? 'Edit Medication' : 'Log Medication',
+        prevention: existing ? 'Edit Flea / Tick / Worm' : 'Log Prevention',
+        weight: existing ? 'Edit Weight' : 'Log Weight',
+        note: existing ? 'Edit Health Note' : 'Log Health Note'
+      };
+
+      openModal(titleMap[activeType] || 'Health Record', `
+        <form onsubmit="saveHealthRecord(event, '${editId || ''}')" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Category</label>
+            <select id="health-type-select" onchange="updateHealthFormFields()" ${existing ? 'disabled' : ''} class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white font-bold">
+              ${HEALTH_TYPES.map(ht => `<option value="${ht.id}" ${activeType === ht.id ? 'selected' : ''}>${ht.icon} ${ht.label}</option>`).join('')}
+            </select>
+          </div>
+
+          <div id="health-dynamic-fields" class="space-y-3.5"></div>
+
+          <button type="submit" class="w-full min-h-[52px] rounded-2xl bg-terracotta-600 hover:bg-terracotta-700 text-white font-bold text-base">
+            ${existing ? 'Update Record' : 'Save Record'}
+          </button>
+        </form>
+      `);
+
+      updateHealthFormFields();
+    }
+
+    function setQuickNextDueDate(offsetSpec) {
+      const dateGivenInput = document.getElementById('hf-date');
+      const nextDueInput = document.getElementById('hf-next-due');
+      if (!nextDueInput) return;
+      const base = dateGivenInput && dateGivenInput.value ? dateGivenInput.value : getTodayDateString();
+      nextDueInput.value = addOffsetToDateStr(base, offsetSpec);
+    }
+
+    function updateHealthFormFields() {
+      const typeSelect = document.getElementById('health-type-select');
+      const container = document.getElementById('health-dynamic-fields');
+      if (!typeSelect || !container) return;
+
+      const type = typeSelect.value;
+      const rec = _editingHealthRecord || {};
+      const today = getTodayDateString();
+
+      if (type === 'vaccination') {
+        container.innerHTML = `
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1.5">1-Tap Vaccine Presets</label>
+            <div class="flex flex-wrap gap-1.5">
+              ${VACCINE_PRESETS.map(vp => `
+                <button type="button" onclick="document.getElementById('hf-vaccine').value = '${escapeHTML(vp)}'" class="min-h-[40px] px-3 py-1.5 rounded-xl bg-terracotta-50 hover:bg-terracotta-100 border border-terracotta-200 text-xs font-bold text-terracotta-900">
+                  ${escapeHTML(vp)}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Vaccine Name *</label>
+            <input type="text" id="hf-vaccine" required value="${escapeHTML(rec.vaccineName || '')}" placeholder="e.g., FVRCP (Core 3-in-1), Rabies" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white font-semibold" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Date Given *</label>
+              <input type="date" id="hf-date" required value="${rec.date || today}" class="w-full min-h-[48px] px-3 rounded-2xl border border-cream-300 bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Next Due Date</label>
+              <input type="date" id="hf-next-due" value="${rec.nextDueDate || ''}" class="w-full min-h-[48px] px-3 rounded-2xl border border-cream-300 bg-white" />
+            </div>
+          </div>
+
+          <div>
+            <span class="block text-[11px] font-bold text-slate-600 mb-1">Next Due Shortcuts (from Date Given):</span>
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" onclick="setQuickNextDueDate({ days: 21 })" class="min-h-[40px] rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs font-bold text-amber-950">+3 Weeks</button>
+              <button type="button" onclick="setQuickNextDueDate({ days: 28 })" class="min-h-[40px] rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs font-bold text-amber-950">+4 Weeks</button>
+              <button type="button" onclick="setQuickNextDueDate({ years: 1 })" class="min-h-[40px] rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs font-bold text-amber-950">+1 Year</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Clinic / Vet</label>
+              <input type="text" id="hf-clinic" value="${escapeHTML(rec.clinic !== undefined ? rec.clinic : (appState.profile.vetClinic || ''))}" placeholder="Clinic or vet name" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Batch / Lot # (Optional)</label>
+              <input type="text" id="hf-batch" value="${escapeHTML(rec.batchLot || '')}" placeholder="Lot number" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white font-mono" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Notes</label>
+            <textarea id="hf-notes" rows="2" placeholder="Injection site, reaction notes..." class="w-full p-3 rounded-2xl border border-cream-300 bg-white">${escapeHTML(rec.notes || '')}</textarea>
+          </div>
+        `;
+      } else if (type === 'vet') {
+        container.innerHTML = `
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Date & Time *</label>
+            <input type="datetime-local" id="hf-datetime" required value="${rec.dateTime || getLocalDateTimeInputValue()}" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1.5">1-Tap Reason Presets</label>
+            <div class="flex flex-wrap gap-1.5">
+              ${VET_REASON_PRESETS.map(vr => `
+                <button type="button" onclick="document.getElementById('hf-reason').value = '${escapeHTML(vr)}'" class="min-h-[40px] px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-xs font-bold text-indigo-950">
+                  ${escapeHTML(vr)}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Reason for Visit *</label>
+            <input type="text" id="hf-reason" required value="${escapeHTML(rec.reason || '')}" placeholder="e.g., Annual Checkup, Dental" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white font-semibold" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Clinic / Vet</label>
+              <input type="text" id="hf-clinic" value="${escapeHTML(rec.clinic !== undefined ? rec.clinic : (appState.profile.vetClinic || ''))}" placeholder="Vet clinic name" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Weight at Visit (kg, Opt.)</label>
+              <input type="number" id="hf-visit-weight" step="0.01" min="0.1" max="40" value="${escapeHTML(rec.visitWeightKg || '')}" placeholder="e.g., 4.35" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Follow-Up Date (Optional)</label>
+            <input type="date" id="hf-followup" value="${rec.followUpDate || ''}" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Outcome / Notes</label>
+            <textarea id="hf-notes" rows="3" placeholder="Notes from the visit..." class="w-full p-3 rounded-2xl border border-cream-300 bg-white">${escapeHTML(rec.notes || '')}</textarea>
+          </div>
+        `;
+      } else if (type === 'medication') {
+        container.innerHTML = `
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Medication Name *</label>
+            <input type="text" id="hf-med-name" required value="${escapeHTML(rec.medName || '')}" placeholder="e.g., Onsior, Gabapentin" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white font-semibold" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Dose / Instructions</label>
+            <input type="text" id="hf-dose" value="${escapeHTML(rec.dose || '')}" placeholder="e.g., 0.5 ml once daily with food" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Start Date</label>
+              <input type="date" id="hf-start-date" value="${rec.startDate || today}" class="w-full min-h-[48px] px-3 rounded-2xl border border-cream-300 bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">End Date (Optional)</label>
+              <input type="date" id="hf-end-date" value="${rec.endDate || ''}" class="w-full min-h-[48px] px-3 rounded-2xl border border-cream-300 bg-white" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Notes</label>
+            <textarea id="hf-notes" rows="2" placeholder="Additional notes..." class="w-full p-3 rounded-2xl border border-cream-300 bg-white">${escapeHTML(rec.notes || '')}</textarea>
+          </div>
+        `;
+      } else if (type === 'prevention') {
+        container.innerHTML = `
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Product Name *</label>
+            <input type="text" id="hf-product" required value="${escapeHTML(rec.product || '')}" placeholder="e.g., Revolution Plus, Bravecto" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white font-semibold" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Date Given *</label>
+              <input type="date" id="hf-date" required value="${rec.date || today}" class="w-full min-h-[48px] px-3 rounded-2xl border border-cream-300 bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Next Due Date</label>
+              <input type="date" id="hf-next-due" value="${rec.nextDueDate || ''}" class="w-full min-h-[48px] px-3 rounded-2xl border border-cream-300 bg-white" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="setQuickNextDueDate({ days: 30 })" class="min-h-[40px] rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs font-bold text-amber-950">+30 Days</button>
+            <button type="button" onclick="setQuickNextDueDate({ days: 84 })" class="min-h-[40px] rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs font-bold text-amber-950">+12 Weeks</button>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Notes</label>
+            <textarea id="hf-notes" rows="2" placeholder="Optional notes..." class="w-full p-3 rounded-2xl border border-cream-300 bg-white">${escapeHTML(rec.notes || '')}</textarea>
+          </div>
+        `;
+      } else if (type === 'weight') {
+        container.innerHTML = `
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Date *</label>
+            <input type="date" id="hf-date" required value="${rec.date || today}" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Weight (kg) *</label>
+            <input type="number" id="hf-weight" required step="0.01" min="0.1" max="40" value="${escapeHTML(rec.weightKg || '')}" placeholder="e.g., 4.25" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white font-bold text-lg" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Notes (Optional)</label>
+            <textarea id="hf-notes" rows="2" placeholder="Home scale, after breakfast, etc." class="w-full p-3 rounded-2xl border border-cream-300 bg-white">${escapeHTML(rec.notes || '')}</textarea>
+          </div>
+        `;
+      } else {
+        container.innerHTML = `
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Date *</label>
+            <input type="date" id="hf-date" required value="${rec.date || today}" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Title *</label>
+            <input type="text" id="hf-title" required value="${escapeHTML(rec.title || '')}" placeholder="e.g., Hairball, Sneezing, Grooming" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-cream-300 bg-white font-semibold" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Notes</label>
+            <textarea id="hf-notes" rows="3" placeholder="Details to remember..." class="w-full p-3 rounded-2xl border border-cream-300 bg-white">${escapeHTML(rec.notes || '')}</textarea>
+          </div>
+        `;
+      }
+    }
+
+    async function saveHealthRecord(e, editId) {
+      e.preventDefault();
+      const type = document.getElementById('health-type-select').value;
+      const notesEl = document.getElementById('hf-notes');
+      const notes = notesEl ? notesEl.value.trim() : '';
+
+      const record = {
+        id: editId || uid('hlth'),
+        type,
+        date: getTodayDateString(),
+        notes,
+        reminderCompleted: false
+      };
+
+      if (type === 'vaccination') {
+        record.vaccineName = document.getElementById('hf-vaccine').value.trim();
+        record.date = document.getElementById('hf-date').value;
+        record.nextDueDate = document.getElementById('hf-next-due').value;
+        record.clinic = document.getElementById('hf-clinic').value.trim();
+        record.batchLot = document.getElementById('hf-batch').value.trim();
+      } else if (type === 'vet') {
+        record.dateTime = document.getElementById('hf-datetime').value;
+        record.date = record.dateTime.slice(0, 10);
+        record.reason = document.getElementById('hf-reason').value.trim();
+        record.clinic = document.getElementById('hf-clinic').value.trim();
+        const rawW = document.getElementById('hf-visit-weight').value;
+        record.visitWeightKg = rawW ? Number(rawW).toFixed(2) : '';
+        record.followUpDate = document.getElementById('hf-followup').value;
+
+        if (!editId && record.visitWeightKg) {
+          appState.healthRecords.push({
+            id: uid('hlth'),
+            type: 'weight',
+            date: record.date,
+            weightKg: record.visitWeightKg,
+            notes: `Recorded at vet visit (${record.reason})`
+          });
+        }
+      } else if (type === 'medication') {
+        record.medName = document.getElementById('hf-med-name').value.trim();
+        record.dose = document.getElementById('hf-dose').value.trim();
+        record.startDate = document.getElementById('hf-start-date').value;
+        record.date = record.startDate || getTodayDateString();
+        record.endDate = document.getElementById('hf-end-date').value;
+      } else if (type === 'prevention') {
+        record.product = document.getElementById('hf-product').value.trim();
+        record.date = document.getElementById('hf-date').value;
+        record.nextDueDate = document.getElementById('hf-next-due').value;
+      } else if (type === 'weight') {
+        record.date = document.getElementById('hf-date').value;
+        record.weightKg = Number(document.getElementById('hf-weight').value).toFixed(2);
+      } else {
+        record.date = document.getElementById('hf-date').value;
+        record.title = document.getElementById('hf-title').value.trim();
+      }
+
+      if (editId) {
+        const idx = appState.healthRecords.findIndex(r => r.id === editId);
+        if (idx !== -1) appState.healthRecords[idx] = record;
+      } else {
+        appState.healthRecords.push(record);
+      }
+
+      await saveState();
+      closeModal();
+      renderCurrentTab();
+      showToast(editId ? 'Health record updated' : 'Health record saved');
+    }
+
+    async function deleteHealthRecord(id) {
+      appState.healthRecords = appState.healthRecords.filter(r => r.id !== id);
+      await saveState();
+      renderCurrentTab();
+      showToast('Health record deleted', 'info');
+    }
+
+    /*************************************************************************
+     * 12. BACKUP (JSON / CSV), DELETE CONFIRMATION & PWA GENERATOR
+     *************************************************************************/
+    function triggerDownloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    function exportJsonBackup() {
+      const payload = {
+        app: 'PurrLog',
+        exportedAt: new Date().toISOString(),
+        data: appState
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      triggerDownloadBlob(blob, `purrlog-backup-${getTodayDateString()}.json`);
+      showToast('JSON backup exported');
+    }
+
+    async function importJsonBackup(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const rawData = parsed && parsed.data ? parsed.data : parsed;
+        if (!rawData || typeof rawData !== 'object') {
+          throw new Error('Invalid backup file format');
+        }
+        appState = normalizeLoadedState(rawData);
+        await saveState();
+        renderCurrentTab();
+        showToast('Backup restored successfully');
+      } catch (err) {
+        showErrorBanner(err.message || 'Could not import JSON backup');
+      } finally {
+        event.target.value = '';
+      }
+    }
+
+    function exportLogsCsv() {
+      const rows = [['Category', 'DateTime', 'Summary', 'Details', 'Notes']];
+      for (const ev of getAllEventsFlat()) {
+        const r = ev.raw;
+        let summary = '';
+        let details = '';
+        let notes = r.notes || '';
+        if (ev.category === 'pee') {
+          summary = `Pee (${r.clumpSize || ''})`;
+          details = r.photo ? 'Photo attached' : '';
+        } else if (ev.category === 'poo') {
+          summary = `Poo (${r.pooSize || ''}, ${r.consistency || ''})`;
+          details = `Colour: ${r.colour === 'Other' && r.colourOther ? r.colourOther : (r.colour || '')}`;
+        } else if (ev.category === 'meal') {
+          summary = `${r.foodName || 'Meal'} (${r.foodType || ''})`;
+          details = `Offered: ${r.amountOffered || '-'} | Eaten: ${r.amountEaten || '-'}`;
+        } else if (ev.category === 'water') {
+          summary = `Water (${r.amountMl || 0} ml)`;
+          details = '';
+        } else if (ev.category === 'weight') {
+          summary = `Weight (${r.weightKg || ''} kg)`;
+          details = r.date || '';
+        } else {
+          summary = r.vaccineName || r.reason || r.medName || r.product || r.title || r.type || 'Health';
+          details = [r.clinic ? `Clinic: ${r.clinic}` : '', r.nextDueDate ? `Next due: ${r.nextDueDate}` : '', r.followUpDate ? `Follow-up: ${r.followUpDate}` : ''].filter(Boolean).join(' | ');
+        }
+
+        const esc = (v) => `"${String(v || '').replace(/"/g, '""')}"`;
+        rows.push([esc(ev.category), esc(ev.dateTime), esc(summary), esc(details), esc(notes)]);
+      }
+
+      const csvContent = rows.map(row => row.join(',')).join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      triggerDownloadBlob(blob, `purrlog-logs-${getTodayDateString()}.csv`);
+      showToast('CSV exported');
+    }
+
+    function openDeleteAllConfirmation() {
+      openModal('Delete All Data?', `
+        <div class="space-y-4">
+          <div class="p-3.5 rounded-2xl bg-rose-50 border border-rose-300 text-xs text-rose-950 space-y-1">
+            <p class="font-bold">This will permanently erase all your cat's logs, vaccinations, vet visits, and profile data on this device.</p>
+            <p>Consider exporting a JSON backup first.</p>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Type DELETE to confirm</label>
+            <input type="text" id="confirm-delete-input" placeholder="DELETE" class="w-full min-h-[48px] px-3.5 rounded-2xl border border-rose-300 bg-white font-bold" />
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button onclick="closeModal()" class="min-h-[48px] rounded-2xl bg-cream-200 font-bold text-sm text-slateink-900">Cancel</button>
+            <button onclick="executeDeleteAllData()" class="min-h-[48px] rounded-2xl bg-rose-700 hover:bg-rose-800 font-bold text-sm text-white">Delete Everything</button>
+          </div>
+        </div>
+      `);
+    }
+
+    async function executeDeleteAllData() {
+      const val = (document.getElementById('confirm-delete-input')?.value || '').trim();
+      if (val !== 'DELETE') {
+        showToast('Please type DELETE to confirm', 'warn');
+        return;
+      }
+      appState = cloneDefaultState();
+      await saveState();
+      closeModal();
+      switchTab('today');
+      showToast('All data cleared', 'info');
+    }
+
+    /*************************************************************************
+     * 13. PWA MANIFEST, SERVICE WORKER & ICON GENERATOR
+     *************************************************************************/
+    function generateAppIconDataUrl(size) {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = '#C2593F';
+        const r = Math.round(size * 0.22);
+        ctx.beginPath();
+        ctx.roundRect(0, 0, size, size, r);
+        ctx.fill();
+
+        ctx.fillStyle = '#FDFBF7';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `${Math.round(size * 0.52)}px Inter, sans-serif`;
+        ctx.fillText('🐱', size / 2, size / 2 + size * 0.02);
+
+        return canvas.toDataURL('image/png');
+      } catch (_) {
+        return '';
+      }
+    }
+
+    function dataUrlToBlob(dataUrl) {
+      const parts = dataUrl.split(',');
+      const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/png';
+      const raw = atob(parts[1]);
+      const arr = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+      return new Blob([arr], { type: mime });
+    }
+
+    function getManifestObject() {
+      return {
+        name: 'PurrLog — Cat Care Tracker',
+        short_name: 'PurrLog',
+        description: 'Mobile-first cat care tracker for daily logs, vaccinations, vet visits, and reminders.',
+        start_url: './index.html',
+        scope: './',
+        display: 'standalone',
+        orientation: 'portrait',
+        background_color: '#F7F3EB',
+        theme_color: '#C2593F',
+        icons: [
+          { src: './icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+          { src: './icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+        ]
+      };
+    }
+
+    function getServiceWorkerScript() {
+      return `const CACHE_NAME = 'purrlog-cache-v1';
+const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS).catch(() => {})).then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))).then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  event.respondWith(
+    caches.match(event.request).then((cached) => {
+      if (cached) return cached;
+      return fetch(event.request).then((res) => {
+        if (res && res.status === 200 && res.type === 'basic') {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        }
+        return res;
+      }).catch(() => caches.match('./index.html'));
+    })
+  );
+});
+`;
+    }
+
+    function setupPwaSupport() {
+      try {
+        const icon192Url = generateAppIconDataUrl(192);
+        const icon512Url = generateAppIconDataUrl(512);
+        const appleIconLink = document.getElementById('apple-touch-icon');
+        if (appleIconLink && icon192Url) {
+          appleIconLink.href = icon192Url;
+        }
+
+        const isHttp = window.location.protocol === 'https:' || window.location.protocol === 'http:';
+        const manifestLink = document.getElementById('pwa-manifest');
+        if (manifestLink && isHttp) {
+          const inlineManifest = {
+            ...getManifestObject(),
+            icons: [
+              ...(icon192Url ? [{ src: icon192Url, sizes: '192x192', type: 'image/png' }] : []),
+              ...(icon512Url ? [{ src: icon512Url, sizes: '512x512', type: 'image/png' }] : [])
+            ]
+          };
+          const mBlob = new Blob([JSON.stringify(inlineManifest)], { type: 'application/manifest+json' });
+          manifestLink.href = URL.createObjectURL(mBlob);
+        }
+
+        if (isHttp && 'serviceWorker' in navigator) {
+          const swBlob = new Blob([getServiceWorkerScript()], { type: 'application/javascript' });
+          const swUrl = URL.createObjectURL(swBlob);
+          navigator.serviceWorker.register(swUrl, { scope: './' }).catch(() => {});
+        }
+      } catch (_) {}
+    }
+
+    function downloadPwaBundleFiles() {
+      try {
+        const manifestBlob = new Blob([JSON.stringify(getManifestObject(), null, 2)], { type: 'application/manifest+json' });
+        triggerDownloadBlob(manifestBlob, 'manifest.webmanifest');
+
+        setTimeout(() => {
+          const swBlob = new Blob([getServiceWorkerScript()], { type: 'application/javascript' });
+          triggerDownloadBlob(swBlob, 'sw.js');
+        }, 200);
+
+        const i192 = generateAppIconDataUrl(192);
+        if (i192) {
+          setTimeout(() => triggerDownloadBlob(dataUrlToBlob(i192), 'icon-192.png'), 400);
+        }
+
+        const i512 = generateAppIconDataUrl(512);
+        if (i512) {
+          setTimeout(() => triggerDownloadBlob(dataUrlToBlob(i512), 'icon-512.png'), 600);
+        }
+
+        showToast('Downloading manifest, sw.js & icons');
+      } catch (err) {
+        showErrorBanner(err.message || 'Could not generate PWA files');
+      }
+    }
+
+    /*************************************************************************
+     * 14. INITIALIZATION
+     *************************************************************************/
+    window.addEventListener('online', updateHeaderAndBadges);
+    window.addEventListener('offline', updateHeaderAndBadges);
+
+    async function bootPurrLog() {
+      try {
+        await loadInitialState();
+      } catch (err) {
+        showErrorBanner(err && err.message ? err.message : 'Storage fallback active');
+      }
+      renderCurrentTab();
+      setupPwaSupport();
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bootPurrLog);
+    } else {
+      bootPurrLog();
+    }
+  </script>
+</body>
+</html>
